@@ -20,29 +20,29 @@
  */
 
 #include "cg_local.h"
-#include "bg_duel.h"
+#include "bg_warmup.h"
 
-#include "DuelView.h"
+#include "WarmupView.h"
 
-#define _Class _DuelView
+#define _Class _WarmupView
 
 /**
  * @return The text to show for the client in view, or `NULL` for none.
  */
 static const char *textForStat(const PlayerState *ps) {
 
-  const int16_t stat = ps->stats[STAT_DUEL];
+  const int16_t stat = ps->stats[STAT_WARMUP];
 
   switch (stat & 0xff) {
-    case DUEL_STAT_WAITING:
+    case WARMUP_STAT_WAITING:
       return ps->stats[STAT_SPECTATOR] ? "WARMUP" : "WARMUP - Waiting for an opponent";
-    case DUEL_STAT_WARMUP:
+    case WARMUP_STAT_NOT_READY:
       return ps->stats[STAT_SPECTATOR] ? "WARMUP" : va("WARMUP - Press %s when ready", Cg_KeyBind("ready"));
-    case DUEL_STAT_READY:
-      return ps->stats[STAT_SPECTATOR] ? "WARMUP" : "WARMUP - Waiting for your opponent to be ready";
-    case DUEL_STAT_COUNTDOWN:
+    case WARMUP_STAT_READY:
+      return ps->stats[STAT_SPECTATOR] ? "WARMUP" : "WARMUP - Waiting for everyone to be ready";
+    case WARMUP_STAT_COUNTDOWN:
       return va("%d", stat >> 8);
-    case DUEL_STAT_FIGHT:
+    case WARMUP_STAT_FIGHT:
       return "FIGHT!";
     default:
       return NULL;
@@ -85,8 +85,8 @@ static void updateBindings(View *self, ident data) {
     $(this, setText, text);
   }
 
-  const int16_t stat = ps->stats[STAT_DUEL] & 0xff;
-  const bool countdown = stat == DUEL_STAT_COUNTDOWN || stat == DUEL_STAT_FIGHT;
+  const int16_t stat = ps->stats[STAT_WARMUP] & 0xff;
+  const bool countdown = stat == WARMUP_STAT_COUNTDOWN || stat == WARMUP_STAT_FIGHT;
 
   if (countdown != $(self, hasClassName, "countdown")) {
     if (countdown) {
@@ -106,19 +106,19 @@ static void initialize(Class *clazz) {
 }
 
 /**
- * @fn Class *DuelView::_DuelView(void)
- * @memberof DuelView
+ * @fn Class *WarmupView::_WarmupView(void)
+ * @memberof WarmupView
  */
-Class *_DuelView(void) {
+Class *_WarmupView(void) {
   static Class *clazz;
   static Once once;
 
   do_once(&once, {
     clazz = _initialize(&(const ClassDef) {
-      .name = "DuelView",
+      .name = "WarmupView",
       .superclass = _Text(),
-      .instanceSize = sizeof(DuelView),
-      .interfaceSize = sizeof(DuelViewInterface),
+      .instanceSize = sizeof(WarmupView),
+      .interfaceSize = sizeof(WarmupViewInterface),
       .initialize = initialize,
     });
   });

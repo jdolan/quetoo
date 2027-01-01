@@ -162,7 +162,6 @@ typedef enum {
   STAT_DAMAGE_HEALTH,
   STAT_DAMAGE_INFLICT,
   STAT_DEATHS,
-  STAT_DUEL,
   STAT_FRAGS,
   STAT_HEALTH,
   STAT_INVISIBILITY_TIME,
@@ -175,6 +174,7 @@ typedef enum {
   STAT_SPECTATOR,
   STAT_TEAM,
   STAT_TIME,
+  STAT_WARMUP,
   STAT_WEAPON,
 
   // racing, written by G_WriteStats_Race; the time is milliseconds split in two

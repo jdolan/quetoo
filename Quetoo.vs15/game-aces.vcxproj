@@ -123,6 +123,7 @@
     <!-- Aces compiles the common game, less what it never runs: Quetoo's weapons, their projectiles and the ballistics_* and turret_* entities -->
     <ClCompile Remove="..\src\game\common\g_ballistics.c" />
     <ClCompile Remove="..\src\game\common\g_duel.c" />
+    <ClCompile Remove="..\src\game\common\g_warmup.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

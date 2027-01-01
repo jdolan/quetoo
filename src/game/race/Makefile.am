@@ -52,6 +52,7 @@ game_la_SOURCES = \
 	g_cmd.c \
 	g_combat.c \
 	g_duel.c \
+	g_warmup.c \
 	g_effect.c \
 	g_entity.c \
 	g_entity_func.c \

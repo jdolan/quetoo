@@ -447,6 +447,16 @@ typedef void (*GameLevelClockHook)(uint32_t *time, uint32_t *limit);
 extern GameLevelClockHook G_LevelClock;
 
 /**
+ * @return True if the gameplay starts from a warmup, in which everyone plays with every weapon and
+ * nothing counts until all the players are `ready`. By default the match starts with the level.
+ * @details Chainable; answer true, or call previous. `G_IsWarmup` tells whether the match has started,
+ * and `G_Warmup_Begin` ends it, for another warmup.
+ */
+typedef bool (*GameHasWarmupHook)(void);
+
+extern GameHasWarmupHook G_HasWarmup;
+
+/**
  * @brief Whether the level may advance now that the intermission has run its
  * course. The default says yes.
  * @details Chainable. A feature that holds the level for a vote answers false

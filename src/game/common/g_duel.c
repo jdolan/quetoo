@@ -20,40 +20,25 @@
  */
 
 #include "g_local.h"
-#include "bg_duel.h"
 
 /**
  * @file
  * @brief The duel, `g_gameplay duel`: two play, and everyone else waits in line. Each duel starts from
- * a warmup, once both players are ready.
+ * a warmup, `g_warmup.c`, once both players are ready.
  */
 
 #define DUELISTS 2
 
-typedef enum {
-  DUEL_WARMUP,
-  DUEL_COUNTING,
-  DUEL_LIVE
-} GameDuelState;
-
 static struct {
-  GameDuelState state;
-
   /**
-   * @brief The two who play, and whether they said that they are ready.
+   * @brief The two who play.
    */
   GameClient *duelists[DUELISTS];
-  bool ready[DUELISTS];
 
   /**
-   * @brief The level time at which a duelist was last seated.
+   * @brief The overtime added to the duel, in milliseconds.
    */
-  uint32_t seatTime;
-
-  /**
-   * @brief The level time at which the duel starts, or started, and the overtime added since.
-   */
-  uint32_t startTime, overtime;
+  uint32_t overtime;
 
   /**
    * @brief Each waiting client's place in line, as the ticket they drew, or 0 if they do not wait.
@@ -71,13 +56,10 @@ static struct {
   GameFrameWillBeginHook FrameWillBegin;
   GameClientRequestJoinHook ClientRequestJoin;
   GameClientWillDisconnectHook ClientWillDisconnect;
-  GameClientScoreKillHook ClientScoreKill;
   GameConfigureLevelHook ConfigureLevel;
-  GameCheckWinnerHook CheckWinner;
+  GameHasWarmupHook HasWarmup;
   GameLevelClockHook LevelClock;
   GameInhibitItemHook InhibitItem;
-  GameInitInventoryHook InitInventory;
-  GameWriteStatsHook WriteStats;
   GameAiReservedClientsHook Ai_ReservedClients;
 } previous;
 
@@ -88,6 +70,13 @@ static bool installed;
  */
 static bool G_Duel_Active(void) {
   return gameLevel.gameplay == GAMEPLAY_DUEL && !editor->value;
+}
+
+/**
+ * @return True if a duel is on, rather than warmed up for.
+ */
+static bool G_Duel_Live(void) {
+  return G_Duel_Active() && !G_IsWarmup();
 }
 
 /**
@@ -149,49 +138,7 @@ static GameClient *G_Duel_Next(void) {
 static void G_Duel_Sit(GameClient *cl, int32_t seat) {
 
   module.duelists[seat] = cl;
-  module.ready[seat] = false;
-  module.seatTime = gameLevel.time;
   module.tickets[cl->ps.client] = 0;
-}
-
-/**
- * @brief Gives the client in warmup every weapon of the level's items, and all the ammo they carry.
- */
-static void G_Duel_Arm(GameClient *cl) {
-
-  const GameItems items = gameLevel.items == ITEMS_DEFAULT ? ITEMS_QUETOO : gameLevel.items;
-
-  for (GameItemTag tag = WEAPON_FIRST; tag < WEAPON_LAST; tag++) {
-
-    if (GameItems_MapTag(items, tag) != tag) {
-      continue;
-    }
-
-    cl->inventory[tag] = 1;
-
-    const GameItemTag ammo = gameItems[tag].def.ammo;
-    if (ammo) {
-      G_SetAmmo(cl, &gameItems[ammo], G_AmmoMax(cl, &gameItems[ammo]));
-    }
-  }
-}
-
-/**
- * @brief Starts a warmup, for which the duelists who are in the game already are armed.
- */
-static void G_Duel_Warmup(void) {
-
-  module.state = DUEL_WARMUP;
-  module.seatTime = gameLevel.time;
-
-  for (int32_t i = 0; i < DUELISTS; i++) {
-    module.ready[i] = false;
-
-    GameClient *cl = module.duelists[i];
-    if (cl && cl->entity && !cl->entity->dead) {
-      G_Duel_Arm(cl);
-    }
-  }
 }
 
 /**
@@ -202,11 +149,10 @@ static void G_Duel_Vacate(int32_t seat) {
   const GameClient *cl = module.duelists[seat];
 
   module.duelists[seat] = NULL;
-  module.ready[seat] = false;
 
-  if (module.state == DUEL_LIVE) {
+  if (G_Duel_Live()) {
     gi.BroadcastPrint(PRINT_HIGH, "%s forfeits the duel\n", cl->persistent.netName);
-    G_Duel_Warmup();
+    G_Warmup_Begin();
   }
 }
 
@@ -218,7 +164,6 @@ static void G_Duel_Stand(int32_t seat) {
   GameClient *cl = module.duelists[seat];
 
   module.duelists[seat] = NULL;
-  module.ready[seat] = false;
 
   G_Duel_Enqueue(cl);
 
@@ -255,14 +200,14 @@ static int32_t G_Duel_OpenSeat(const GameClient *cl) {
     }
   }
 
-  if (seat == -1 || (module.state == DUEL_LIVE && bots < DUELISTS)) {
+  if (seat == -1 || (G_Duel_Live() && bots < DUELISTS)) {
     return -1;
   }
 
   G_Duel_Stand(seat);
 
-  if (module.state == DUEL_LIVE) {
-    G_Duel_Warmup();
+  if (G_Duel_Live()) {
+    G_Warmup_Begin();
   }
 
   return seat;
@@ -292,59 +237,7 @@ static void G_Duel_FillSeats(void) {
 }
 
 /**
- * @return True if the duelist is ready. A bot is ready when the person it plays is, or a few seconds
- * after it meets another bot.
- */
-static bool G_Duel_IsReady(int32_t seat) {
-
-  const GameClient *cl = module.duelists[seat], *opponent = module.duelists[!seat];
-
-  if (!cl || !cl->entity) {
-    return false;
-  }
-
-  if (cl->ai && opponent) {
-    if (opponent->ai) {
-      return gameLevel.time - module.seatTime >= DUEL_AI_WARMUP * 1000;
-    }
-    return module.ready[!seat];
-  }
-
-  return module.ready[seat];
-}
-
-/**
- * @brief Starts the duel, of which the warmup leaves nothing: the scores, the projectiles, the dropped
- * items and the weapons are cleared, the level's items are back, and the duelists spawn far apart.
- */
-static void G_Duel_Start(void) {
-
-  module.state = DUEL_LIVE;
-  module.startTime = gameLevel.time;
-  module.overtime = 0;
-
-  $(gameLevel.frags, removeAll);
-
-  for (int32_t i = 0; i < DUELISTS; i++) {
-    G_ClientResetStats(module.duelists[i]);
-    G_ClientRespawn(module.duelists[i], false);
-  }
-
-  G_ForEachEntity(ent, {
-    if (ent->owner && ent->owner->client && !ent->item && !ent->dead) {
-      G_FreeEntity(ent);
-    }
-  });
-
-  G_ResetItems();
-
-  gi.BroadcastPrint(PRINT_HIGH, "%s vs. %s: fight!\n",
-                    module.duelists[0]->persistent.netName, module.duelists[1]->persistent.netName);
-}
-
-/**
- * @brief Runs the duel for a frame: the line, then the warmup and the countdown. Both change on whole
- * seconds, on which the clock is published.
+ * @brief Runs the line for a frame.
  */
 static void G_Duel_Run(void) {
 
@@ -356,35 +249,6 @@ static void G_Duel_Run(void) {
   }
 
   G_Duel_FillSeats();
-
-  if (module.state == DUEL_LIVE) {
-    return;
-  }
-
-  const bool ready = G_Duel_IsReady(0) && G_Duel_IsReady(1);
-
-  if (module.state == DUEL_COUNTING && !ready) {
-    module.state = DUEL_WARMUP;
-    gi.BroadcastPrint(PRINT_HIGH, "The countdown is cancelled\n");
-  }
-
-  if (!ready || gameLevel.frameNum % QUETOO_TICK_RATE) {
-    return;
-  }
-
-  if (module.state == DUEL_WARMUP) {
-    module.state = DUEL_COUNTING;
-    module.startTime = gameLevel.time + DUEL_COUNTDOWN * 1000;
-  }
-
-  if (gameLevel.time >= module.startTime) {
-    G_Duel_Start();
-  } else {
-    G_MulticastSound(&(const GamePlaySound) {
-      .index = gameMedia.sounds.countdown[(module.startTime - gameLevel.time) / 1000],
-      .flags = SOUND_RELATIVE,
-    }, MULTICAST_ALL_R);
-  }
 }
 
 /**
@@ -392,21 +256,21 @@ static void G_Duel_Run(void) {
  */
 static void G_Duel_Finish(void) {
 
-  if (module.state == DUEL_LIVE) {
+  if (G_Duel_Live()) {
     const GameClient *a = module.duelists[0], *b = module.duelists[1];
 
     if (a && b && a->persistent.frags != b->persistent.frags) {
       module.loser = module.duelists[a->persistent.frags > b->persistent.frags];
     }
   }
-
-  module.state = DUEL_WARMUP;
 }
 
 /**
- * @brief Runs the duel ahead of the frame, so that whoever it spawns is seen spawned within it.
+ * @brief Runs the duel ahead of the warmup, which counts whoever was seated, and may start the duel.
  */
 static void G_FrameWillBegin_Duel(void) {
+
+  const bool live = G_Duel_Live();
 
   if (G_Duel_Active()) {
     if (gameLevel.intermission.time) {
@@ -417,6 +281,13 @@ static void G_FrameWillBegin_Duel(void) {
   }
 
   previous.FrameWillBegin();
+
+  if (!live && G_Duel_Live()) {
+    module.overtime = 0;
+
+    gi.BroadcastPrint(PRINT_HIGH, "%s vs. %s: fight!\n",
+                      module.duelists[0]->persistent.netName, module.duelists[1]->persistent.netName);
+  }
 }
 
 /**
@@ -475,37 +346,9 @@ static void G_ClientWillDisconnect_Duel(GameClient *cl) {
 }
 
 /**
- * @brief `ready` and `notReady`.
- */
-static void G_Duel_Ready_f(GameClient *cl, bool ready) {
-
-  const int32_t seat = G_Duel_Active() && !gameLevel.intermission.time ? G_Duel_Seat(cl) : -1;
-
-  if (seat == -1 || module.state == DUEL_LIVE) {
-    gi.ClientPrint(cl, PRINT_HIGH, "You have no duel to get ready for\n");
-    return;
-  }
-
-  if (module.ready[seat] != ready) {
-    module.ready[seat] = ready;
-    gi.BroadcastPrint(PRINT_HIGH, "%s is %s\n", cl->persistent.netName, ready ? "ready" : "not ready");
-  }
-}
-
-/**
- * @brief Handles `ready` and `notReady`, and the `spectate` of a client in line, who leaves it.
+ * @brief Handles the `spectate` of a client in line, who leaves it.
  */
 static bool G_HandleClientCommand_Duel(GameClient *cl, const char *cmd) {
-
-  if (!Str_CaseCompare(cmd, "ready")) {
-    G_Duel_Ready_f(cl, true);
-    return true;
-  }
-
-  if (!Str_CaseCompare(cmd, "notReady")) {
-    G_Duel_Ready_f(cl, false);
-    return true;
-  }
 
   if (!Str_Compare(cmd, "spectate") && module.tickets[cl->ps.client]) {
     module.tickets[cl->ps.client] = 0;
@@ -517,48 +360,20 @@ static bool G_HandleClientCommand_Duel(GameClient *cl, const char *cmd) {
 }
 
 /**
- * @brief The warmup is not scored.
+ * @brief Each duel starts from a warmup.
  */
-static void G_ClientScoreKill_Duel(GameClient *cl, GameEntity *attacker, uint32_t mod) {
-
-  if (G_Duel_Active() && module.state != DUEL_LIVE) {
-    return;
-  }
-
-  previous.ClientScoreKill(cl, attacker, mod);
+static bool G_HasWarmup_Duel(void) {
+  return G_Duel_Active() || previous.HasWarmup();
 }
 
 /**
- * @brief No one wins in the warmup, where whoever stayed still shows the score of a forfeited duel.
- */
-static bool G_CheckWinner_Duel(void) {
-
-  if (G_Duel_Active() && module.state != DUEL_LIVE) {
-    return false;
-  }
-
-  return previous.CheckWinner();
-}
-
-/**
- * @brief The clock stands still until the duel starts, and runs on into overtime while it is tied.
+ * @brief The clock runs on into overtime while the duel is tied.
  */
 static void G_LevelClock_Duel(uint32_t *time, uint32_t *limit) {
 
   previous.LevelClock(time, limit);
 
-  if (!G_Duel_Active()) {
-    return;
-  }
-
-  if (module.state != DUEL_LIVE) {
-    *time = 0;
-    return;
-  }
-
-  *time = gameLevel.time - module.startTime;
-
-  if (*limit == 0) {
+  if (!G_Duel_Live() || *limit == 0) {
     return;
   }
 
@@ -589,56 +404,6 @@ static bool G_InhibitItem_Duel(const GameEntity *ent) {
 }
 
 /**
- * @brief The warmup is played with every weapon.
- */
-static void G_InitInventory_Duel(GameClient *cl) {
-
-  previous.InitInventory(cl);
-
-  if (G_Duel_Active() && module.state != DUEL_LIVE) {
-    G_Duel_Arm(cl);
-  }
-}
-
-/**
- * @brief Writes `STAT_DUEL`, which the HUD shows the warmup and the countdown by.
- */
-static void G_WriteStats_Duel(GameClient *cl) {
-
-  previous.WriteStats(cl);
-
-  GameDuelStat stat = DUEL_STAT_NONE;
-  int32_t seconds = 0;
-
-  if (G_Duel_Active() && !gameLevel.intermission.time) {
-    const int32_t seat = G_Duel_Seat(cl);
-
-    switch (module.state) {
-      case DUEL_WARMUP:
-        if (G_Duel_Seat(NULL) != -1) {
-          stat = DUEL_STAT_WAITING;
-        } else if (seat != -1 && G_Duel_IsReady(seat)) {
-          stat = DUEL_STAT_READY;
-        } else {
-          stat = DUEL_STAT_WARMUP;
-        }
-        break;
-      case DUEL_COUNTING:
-        stat = DUEL_STAT_COUNTDOWN;
-        seconds = (module.startTime - gameLevel.time + 999) / 1000;
-        break;
-      case DUEL_LIVE:
-        if (gameLevel.time - module.startTime < 1000) {
-          stat = DUEL_STAT_FIGHT;
-        }
-        break;
-    }
-  }
-
-  cl->ps.stats[STAT_DUEL] = stat | (seconds << 8);
-}
-
-/**
  * @brief The bots that top up the population leave every slot free but the two that play.
  */
 static int32_t G_Ai_ReservedClients_Duel(void) {
@@ -650,7 +415,7 @@ static int32_t G_Ai_ReservedClients_Duel(void) {
 
 /**
  * @brief The level, or the game, starts over: the winner stays, the loser of the last duel lets the
- * first in line play, and a warmup begins. In any other gameplay, no one has to wait in line.
+ * first in line play. In any other gameplay, no one has to wait in line.
  */
 static void G_ConfigureLevel_Duel(void) {
 
@@ -662,10 +427,8 @@ static void G_ConfigureLevel_Duel(void) {
     }
 
     G_Duel_FillSeats();
-    G_Duel_Warmup();
 
   } else {
-    module.state = DUEL_WARMUP;
     memset(module.duelists, 0, sizeof(module.duelists));
 
     G_ForEachClient(cl, {
@@ -689,7 +452,7 @@ static void G_ConfigureLevel_Duel(void) {
 }
 
 /**
- * @brief Installs the duel over the hooks it needs, once per module image.
+ * @brief Installs the duel over the hooks it needs, the warmup's among them, once per module image.
  */
 void G_Duel_Init(void) {
 
@@ -710,26 +473,17 @@ void G_Duel_Init(void) {
     previous.ClientWillDisconnect = G_ClientWillDisconnect;
     G_ClientWillDisconnect = G_ClientWillDisconnect_Duel;
 
-    previous.ClientScoreKill = G_ClientScoreKill;
-    G_ClientScoreKill = G_ClientScoreKill_Duel;
-
     previous.ConfigureLevel = G_ConfigureLevel;
     G_ConfigureLevel = G_ConfigureLevel_Duel;
 
-    previous.CheckWinner = G_CheckWinner;
-    G_CheckWinner = G_CheckWinner_Duel;
+    previous.HasWarmup = G_HasWarmup;
+    G_HasWarmup = G_HasWarmup_Duel;
 
     previous.LevelClock = G_LevelClock;
     G_LevelClock = G_LevelClock_Duel;
 
     previous.InhibitItem = G_InhibitItem;
     G_InhibitItem = G_InhibitItem_Duel;
-
-    previous.InitInventory = G_InitInventory;
-    G_InitInventory = G_InitInventory_Duel;
-
-    previous.WriteStats = G_WriteStats;
-    G_WriteStats = G_WriteStats_Duel;
 
     previous.Ai_ReservedClients = G_Ai_ReservedClients;
     G_Ai_ReservedClients = G_Ai_ReservedClients_Duel;

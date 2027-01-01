@@ -283,8 +283,8 @@ static void Cg_Init(void) {
 #if G_GAMEPLAY
   cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("ready", NULL, CMD_CGAME, "Start the duel, once both players are ready.");
-  cgi.AddCmd("notReady", NULL, CMD_CGAME, "Take back `ready`, before the duel starts.");
+  cgi.AddCmd("ready", NULL, CMD_CGAME, "Start the match, once every player is ready.");
+  cgi.AddCmd("notReady", NULL, CMD_CGAME, "Take back `ready`, before the match starts.");
 #endif
 
   cgi.AddCmd("camera", Cg_CameraModeCycle_f, CMD_CGAME,

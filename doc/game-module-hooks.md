@@ -275,16 +275,16 @@ have produced a module that did not compile.
 | `ModifyDamage` | `g_combat.c` | techs, race |
 | `LocateDamage` | `g_combat.c` | aces |
 | `CheckCvars` | `g_rules.c` | ctf, techs, hook |
-| `CheckWinner` | `g_rules.c` | duel, ctf |
+| `CheckWinner` | `g_rules.c` | warmup, ctf |
 | `FormatGameName` | `g_rules.c` | ctf |
 | `ResetItem` | `g_item.c` | ctf |
 | `InhibitItem` | `g_item.c` | duel, ctf |
 | `InitItem` | `g_item.c` | ctf, techs |
 | `InitMedia` | `g_entity.c` | ctf, techs, hook |
-| `ConfigureLevel` | `g_entity.c` | duel, techs, hook, race |
+| `ConfigureLevel` | `g_entity.c` | warmup, duel, techs, hook, race |
 | `PrepareMove` | `g_client.c` | hook |
 | `ClipEntity` | `g_client.c` | race |
-| `InitInventory` | `g_client.c` | duel |
+| `InitInventory` | `g_client.c` | warmup |
 | `PrepareSpawn` | `g_client.c` | race, aces |
 | `ClientSpawnEffect` | `g_client.c` | aces |
 | `ClientWillBegin` | `g_client.c` | — |
@@ -295,26 +295,27 @@ have produced a module that did not compile.
 | `ClientSkin` | `g_client.c` | aces |
 | `ClientLeaveBody` | `g_client.c` | aces |
 | `ClientKiller` | `g_client.c` | aces |
-| `ClientScoreKill` | `g_client.c` | duel, aces |
+| `ClientScoreKill` | `g_client.c` | warmup, aces |
 | `ClientWillChangeUserInfo` | `g_client.c` | — |
 | `ClientDidChangeUserInfo` | `g_client.c` | — |
-| `ClientWillDisconnect` | `g_client.c` | duel, race |
+| `ClientWillDisconnect` | `g_client.c` | warmup, duel, race |
 | `ClientDidDisconnect` | `g_client.c` | — |
 | `ClientWillThink` | `g_client.c` | race |
 | `ClientDidMove` | `g_client.c` | race |
-| `HandleClientCommand` | `g_cmd.c` | duel, vote, race |
+| `HandleClientCommand` | `g_cmd.c` | warmup, duel, vote, race |
 | `ClientWillChat` | `g_cmd.c` | — |
 | `ClientDidChat` | `g_cmd.c` | — |
-| `WriteStats` | `g_client_stats.c` | duel, race |
+| `WriteStats` | `g_client_stats.c` | warmup, race |
 | `WriteScore` | `g_client_stats.c` | race |
 | `LevelWillSpawn` | `g_entity.c` | race, aces |
 | `InitEntity` | `g_entity.c` | race |
-| `LevelClock` | `g_rules.c` | duel |
+| `HasWarmup` | `g_warmup.c` | duel |
+| `LevelClock` | `g_rules.c` | warmup, duel |
 | `AllowNextMap` | `g_rules.c` | — |
 | `PrepareVote` | `g_vote.c` | — |
 | `ApplyVote` | `g_vote.c` | — |
 | `AllowHook` | `g_hook.c` | race |
-| `FrameWillBegin` | `g_main.c` | duel |
+| `FrameWillBegin` | `g_main.c` | warmup, duel |
 | `FrameDidEnd` | `g_client_view.c` | vote, race |
 | `ClientWorldAngles` | `g_client_view.c` | aces |
 | `Ai_PrepareCommand` | `g_ai_main.c` | aces |

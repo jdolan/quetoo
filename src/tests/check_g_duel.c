@@ -22,11 +22,11 @@
 #include "tests.h"
 
 #include "g_local.h"
-#include "bg_duel.h"
+#include "bg_warmup.h"
 
 /**
  * @file
- * @brief The duel, run frame by frame: no server and no level. What `g_duel.c` asks of the rest of the
+ * @brief The duel and its warmup, run frame by frame: no server and no level. What they ask of the rest of the
  * game is reimplemented here, as little as it takes to see the result.
  */
 
@@ -37,6 +37,7 @@ GameExport ge;
 GameLevel gameLevel;
 GameMedia gameMedia;
 GameItem *gameItems;
+GameTeam gameTeamList[MAX_TEAMS];
 Cvar *sv_maxClients;
 Cvar *sv_maxEntities;
 Cvar *editor;
@@ -226,11 +227,11 @@ static bool Test_Clock(uint32_t *time, uint32_t *limit) {
 }
 
 /**
- * @return The client's `STAT_DUEL`, without the seconds.
+ * @return The client's `STAT_WARMUP`, without the seconds.
  */
-static GameDuelStat Test_Stat(GameClient *cl) {
+static GameWarmupStat Test_Stat(GameClient *cl) {
   G_WriteStats(cl);
-  return cl->ps.stats[STAT_DUEL] & 0xff;
+  return cl->ps.stats[STAT_WARMUP] & 0xff;
 }
 
 /**
@@ -241,9 +242,9 @@ static void Test_Fight(GameClient *a, GameClient *b) {
   G_HandleClientCommand(a, "ready");
   G_HandleClientCommand(b, "ready");
 
-  Test_Frames((DUEL_COUNTDOWN + 1) * QUETOO_TICK_RATE);
+  Test_Frames((WARMUP_COUNTDOWN + 1) * QUETOO_TICK_RATE);
 
-  ck_assert(Test_Stat(a) == DUEL_STAT_FIGHT || Test_Stat(a) == DUEL_STAT_NONE);
+  ck_assert(Test_Stat(a) == WARMUP_STAT_FIGHT || Test_Stat(a) == WARMUP_STAT_NONE);
 }
 
 /**
@@ -308,6 +309,7 @@ static void setup(void) {
 
   resets = countdowns = 0;
 
+  G_Warmup_Init();
   G_Duel_Init();
   G_ConfigureLevel();
 }
@@ -330,13 +332,13 @@ static void teardown(void) {
 START_TEST(the_warmup_waits_for_both_players)
   {
     GameClient *a = Test_Begin(0, false);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_WAITING);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_WAITING);
 
     GameClient *b = Test_Begin(1, false);
     ck_assert(!a->persistent.spectator && !b->persistent.spectator);
 
     Test_Frames(10 * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NOT_READY);
 
     ck_assert_int_eq(a->inventory[WEAPON_RAILGUN], 1);
     ck_assert_int_eq(a->inventory[WEAPON_BFG10K], 1);
@@ -353,8 +355,8 @@ START_TEST(the_warmup_waits_for_both_players)
 
     ck_assert(G_HandleClientCommand(a, "ready"));
     Test_Frames(10 * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_READY);
-    ck_assert_int_eq(Test_Stat(b), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_READY);
+    ck_assert_int_eq(Test_Stat(b), WARMUP_STAT_NOT_READY);
   }
 END_TEST
 
@@ -376,16 +378,16 @@ START_TEST(the_countdown_starts_a_clean_duel)
     G_HandleClientCommand(b, "ready");
 
     Test_Frames(QUETOO_TICK_RATE); // to the next whole second
-    for (int32_t i = DUEL_COUNTDOWN; i > 0; i--) {
-      ck_assert_int_eq(Test_Stat(a), DUEL_STAT_COUNTDOWN);
-      ck_assert_int_eq(a->ps.stats[STAT_DUEL] >> 8, i);
+    for (int32_t i = WARMUP_COUNTDOWN; i > 0; i--) {
+      ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_COUNTDOWN);
+      ck_assert_int_eq(a->ps.stats[STAT_WARMUP] >> 8, i);
       Test_Frames(QUETOO_TICK_RATE - 1);
-      ck_assert_int_eq(a->ps.stats[STAT_DUEL] >> 8, i);
+      ck_assert_int_eq(a->ps.stats[STAT_WARMUP] >> 8, i);
       Test_Frames(1);
     }
 
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_FIGHT);
-    ck_assert_int_eq(countdowns, DUEL_COUNTDOWN);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_FIGHT);
+    ck_assert_int_eq(countdowns, WARMUP_COUNTDOWN);
 
     ck_assert_int_eq(a->persistent.deaths, 0);
     ck_assert_uint_eq(gameLevel.frags->count, 0);
@@ -400,7 +402,7 @@ START_TEST(the_countdown_starts_a_clean_duel)
     ck_assert_uint_eq(time, 0);
 
     Test_Frames(QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_NONE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NONE);
     Test_Clock(&time, &limit);
     ck_assert_uint_eq(time, 1000);
 
@@ -419,11 +421,11 @@ START_TEST(not_ready_cancels_the_countdown)
     G_HandleClientCommand(a, "ready");
     G_HandleClientCommand(b, "ready");
     Test_Frames(QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_COUNTDOWN);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_COUNTDOWN);
 
     ck_assert(G_HandleClientCommand(b, "notready"));
     Test_Frames(10 * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_READY);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_READY);
     ck_assert_int_eq(resets, 0);
   }
 END_TEST
@@ -481,7 +483,7 @@ START_TEST(the_first_in_line_takes_an_open_seat)
     Test_Disconnect(b);
     Test_Frames(1);
     ck_assert(c->persistent.spectator && !d->persistent.spectator);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NOT_READY);
     ck_assert_int_eq(a->inventory[WEAPON_RAILGUN], 1);
 
     // a turns spectator, and is not in line
@@ -531,7 +533,7 @@ START_TEST(no_one_is_seated_in_the_intermission)
   {
     GameClient *a = Test_Begin(0, false), *b = Test_Begin(1, true);
     G_HandleClientCommand(a, "ready");
-    Test_Frames((DUEL_COUNTDOWN + 1) * QUETOO_TICK_RATE);
+    Test_Frames((WARMUP_COUNTDOWN + 1) * QUETOO_TICK_RATE);
 
     G_ClientScoreKill(b, a->entity, 0);
     gameLevel.intermission.time = gameLevel.time;
@@ -575,13 +577,13 @@ START_TEST(the_winner_stays)
     G_ClientScoreKill(a, b->entity, 0);
     gameLevel.intermission.time = gameLevel.time;
     Test_Frames(1);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_NONE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NONE);
 
     Test_NextLevel();
     Test_Frames(1);
     ck_assert(a->persistent.spectator && d->persistent.spectator);
     ck_assert(!b->persistent.spectator && !c->persistent.spectator);
-    ck_assert_int_eq(Test_Stat(b), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(b), WARMUP_STAT_NOT_READY);
     ck_assert_int_eq(b->inventory[WEAPON_RAILGUN], 1);
 
     Test_Disconnect(b);
@@ -605,7 +607,7 @@ START_TEST(a_rematch_keeps_both_players)
     Test_NextLevel();
     Test_Frames(QUETOO_TICK_RATE);
     ck_assert(!a->persistent.spectator && !b->persistent.spectator);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NOT_READY);
   }
 END_TEST
 
@@ -617,26 +619,26 @@ START_TEST(bots_get_ready)
     Test_Begin(0, true);
     GameClient *b = Test_Begin(1, true);
 
-    Test_Frames(DUEL_AI_WARMUP * QUETOO_TICK_RATE - 1);
-    ck_assert_int_eq(Test_Stat(b), DUEL_STAT_WARMUP);
-    Test_Frames(1);
-    ck_assert_int_eq(Test_Stat(b), DUEL_STAT_COUNTDOWN);
-    Test_Frames(DUEL_COUNTDOWN * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(b), DUEL_STAT_FIGHT);
+    Test_Frames(WARMUP_AI_READY * QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(b), WARMUP_STAT_NOT_READY);
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(b), WARMUP_STAT_COUNTDOWN);
+    Test_Frames(WARMUP_COUNTDOWN * QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(b), WARMUP_STAT_FIGHT);
 
     // a person takes the seat of a bot, even from a duel of bots
     GameClient *c = Test_Begin(2, false);
     ck_assert(!c->persistent.spectator && b->persistent.spectator);
 
     Test_Frames(10 * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(c), DUEL_STAT_WARMUP);
+    ck_assert_int_eq(Test_Stat(c), WARMUP_STAT_NOT_READY);
     ck_assert(b->persistent.spectator);
 
     G_HandleClientCommand(c, "ready");
     Test_Frames(QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(c), DUEL_STAT_COUNTDOWN);
-    Test_Frames(DUEL_COUNTDOWN * QUETOO_TICK_RATE);
-    ck_assert_int_eq(Test_Stat(c), DUEL_STAT_FIGHT);
+    ck_assert_int_eq(Test_Stat(c), WARMUP_STAT_COUNTDOWN);
+    Test_Frames(WARMUP_COUNTDOWN * QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(c), WARMUP_STAT_FIGHT);
 
     // but not from a duel with another person
     GameClient *d = Test_Begin(3, false);
@@ -688,11 +690,76 @@ START_TEST(another_gameplay_lets_everyone_play)
     uint32_t time, limit;
     Test_Clock(&time, &limit);
     ck_assert_uint_eq(time, gameLevel.time);
-    ck_assert_int_eq(Test_Stat(a), DUEL_STAT_NONE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NONE);
     ck_assert_int_eq(G_Ai_ReservedClients(), 0);
 
     G_ClientScoreKill(b, a->entity, 0);
     ck_assert_int_eq(a->persistent.frags, 1);
+  }
+END_TEST
+
+/**
+ * @return True: the gameplay under test has a warmup, and is not a duel.
+ */
+static bool Test_HasWarmup(void) {
+  return true;
+}
+
+/**
+ * @brief Any gameplay can have a warmup, with teams of any size: all of them must be ready, and a
+ * newcomer stops the countdown.
+ */
+START_TEST(teams_get_ready)
+  {
+    const GameHasWarmupHook hasWarmup = G_HasWarmup;
+    G_HasWarmup = Test_HasWarmup;
+
+    gameLevel.gameplay = GAMEPLAY_TEAM_DEATHMATCH;
+    gameLevel.teams = true;
+    G_ConfigureLevel();
+
+    GameClient *a = Test_Begin(0, false), *b = Test_Begin(1, false);
+    a->persistent.team = b->persistent.team = &gameTeamList[0];
+
+    G_HandleClientCommand(a, "ready");
+    G_HandleClientCommand(b, "ready");
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_WAITING);
+
+    GameClient *c = Test_Begin(2, false);
+    c->persistent.team = &gameTeamList[1];
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_READY);
+    ck_assert_int_eq(Test_Stat(c), WARMUP_STAT_NOT_READY);
+
+    G_HandleClientCommand(c, "ready");
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(c), WARMUP_STAT_COUNTDOWN);
+
+    GameClient *d = Test_Begin(3, false);
+    d->persistent.team = &gameTeamList[1];
+    Test_Frames(1);
+    ck_assert_int_eq(Test_Stat(d), WARMUP_STAT_NOT_READY);
+
+    gameTeamList[0].frags = 3;
+    G_HandleClientCommand(d, "ready");
+    Test_Frames((WARMUP_COUNTDOWN + 1) * QUETOO_TICK_RATE);
+    ck_assert(!G_IsWarmup());
+    ck_assert_int_eq(gameTeamList[0].frags, 0);
+
+    // whoever joins the match plays it, and those who leave do not stop it
+    Test_Begin(4, false);
+    Test_Disconnect(d);
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert(!G_IsWarmup());
+
+    // and the gameplay may call for another
+    G_Warmup_Begin();
+    Test_Frames(QUETOO_TICK_RATE);
+    ck_assert_int_eq(Test_Stat(a), WARMUP_STAT_NOT_READY);
+    ck_assert_int_eq(a->inventory[WEAPON_RAILGUN], 1);
+
+    G_HasWarmup = hasWarmup;
   }
 END_TEST
 
@@ -717,6 +784,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bots_get_ready);
   tcase_add_test(tcase, a_duel_has_no_powerups);
   tcase_add_test(tcase, another_gameplay_lets_everyone_play);
+  tcase_add_test(tcase, teams_get_ready);
   suite_add_tcase(suite, tcase);
 
   int32_t failed = Test_Run(suite);

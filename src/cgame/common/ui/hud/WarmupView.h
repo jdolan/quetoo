@@ -25,19 +25,19 @@
 
 /**
  * @file
- * @brief The warmup of a duel, and the countdown to its start.
+ * @brief The warmup of a match, and the countdown to its start.
  */
 
-typedef struct DuelView DuelView;
-typedef struct DuelViewInterface DuelViewInterface;
+typedef struct WarmupView WarmupView;
+typedef struct WarmupViewInterface WarmupViewInterface;
 
 /**
- * @brief The warmup of a duel, with how to get ready for it, and the countdown to its start
- * (`STAT_DUEL`). Hidden otherwise.
- * @details It carries the class name `countdown` while it counts down, and as the duel starts.
+ * @brief The warmup of a match, with how to get ready for it, and the countdown to its start
+ * (`STAT_WARMUP`). Hidden otherwise.
+ * @details It carries the class name `countdown` while it counts down, and as the match starts.
  * @extends Text
  */
-struct DuelView {
+struct WarmupView {
 
   /**
    * @brief The superclass.
@@ -48,10 +48,10 @@ struct DuelView {
    * @brief The interface type.
    * @protected
    */
-  DuelViewInterface *interface[0];
+  WarmupViewInterface *interface[0];
 };
 
-struct DuelViewInterface {
+struct WarmupViewInterface {
 
   /**
    * @brief The superclass interface.
@@ -59,4 +59,4 @@ struct DuelViewInterface {
   TextInterface textInterface;
 };
 
-CGAME_EXPORT Class *_DuelView(void);
+CGAME_EXPORT Class *_WarmupView(void);

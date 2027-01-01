@@ -23,41 +23,41 @@
 
 /**
  * @file
- * @brief What `STAT_DUEL` tells the HUD, shared by the game and the client game.
+ * @brief What `STAT_WARMUP` tells the HUD, shared by the game and the client game.
  */
 
 /**
- * @brief The state of a duel, as the client in view has it: the low byte of `STAT_DUEL`. The high byte
- * is the seconds left of the countdown.
+ * @brief The state of the warmup, as the client in view has it: the low byte of `STAT_WARMUP`. The high
+ * byte is the seconds left of the countdown.
  */
 typedef enum {
   /**
-   * @brief There is nothing to show: the gameplay is not a duel, or the duel is on.
+   * @brief There is nothing to show: the gameplay has no warmup, or the match is on.
    */
-  DUEL_STAT_NONE,
+  WARMUP_STAT_NONE,
 
   /**
-   * @brief The warmup, with no opponent yet.
+   * @brief There is no opponent yet.
    */
-  DUEL_STAT_WAITING,
+  WARMUP_STAT_WAITING,
 
   /**
-   * @brief The warmup, and the client is not ready.
+   * @brief The client is not ready.
    */
-  DUEL_STAT_WARMUP,
+  WARMUP_STAT_NOT_READY,
 
   /**
-   * @brief The warmup, and the client is ready, but the opponent is not.
+   * @brief The client is ready, but someone else is not.
    */
-  DUEL_STAT_READY,
+  WARMUP_STAT_READY,
 
   /**
    * @brief The countdown to the start.
    */
-  DUEL_STAT_COUNTDOWN,
+  WARMUP_STAT_COUNTDOWN,
 
   /**
-   * @brief The duel has just started.
+   * @brief The match has just started.
    */
-  DUEL_STAT_FIGHT
-} GameDuelStat;
+  WARMUP_STAT_FIGHT
+} GameWarmupStat;

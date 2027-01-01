@@ -298,6 +298,7 @@ check_g_ai_LDADD = \
 check_g_duel_SOURCES = \
 	check_g_duel.c \
 	$(top_srcdir)/src/game/common/g_duel.c \
+	$(top_srcdir)/src/game/common/g_warmup.c \
 	$(top_srcdir)/src/game/default/bg_item.c
 check_g_duel_CFLAGS = \
 	-I$(top_srcdir)/src \

@@ -52,11 +52,11 @@
         },
         {
           "class": "View",
-          "identifier": "duelAnchor",
+          "identifier": "warmupAnchor",
           "subviews": [
             {
-              "class": "DuelView",
-              "identifier": "duel"
+              "class": "WarmupView",
+              "identifier": "warmup"
             }
           ]
         },

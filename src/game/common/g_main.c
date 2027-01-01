@@ -1144,6 +1144,7 @@ void G_Init(void) {
 #endif
 
 #if G_GAMEPLAY
+  G_Warmup_Init();
   G_Duel_Init();
 #endif
 

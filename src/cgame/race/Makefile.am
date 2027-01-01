@@ -142,7 +142,7 @@ cgame_la_SOURCES = \
 	ui/hud/CrosshairView.c \
 	ui/hud/DemoControlsView.c \
 	ui/hud/DiagnosticsView.c \
-	ui/hud/DuelView.c \
+	ui/hud/WarmupView.c \
 	ui/hud/FpsView.c \
 	ui/hud/HudViewController.c \
 	ui/hud/IntermissionView.c \

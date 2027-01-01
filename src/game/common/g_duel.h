@@ -33,16 +33,6 @@
  */
 #define DUEL_OVERTIME 2
 
-/**
- * @brief The seconds counted down before a duel starts.
- */
-#define DUEL_COUNTDOWN 3
-
-/**
- * @brief The seconds that two bots warm up for before they are ready.
- */
-#define DUEL_AI_WARMUP 5
-
 #if defined(__G_LOCAL_H__) && G_GAMEPLAY
 void G_Duel_Init(void);
 #endif
