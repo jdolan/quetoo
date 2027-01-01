@@ -107,6 +107,13 @@ typedef struct {
 #define R_SHADOW_FAR_FRAMES 2
 
 /**
+ * @brief The least width, in units, of a world whose farthest cascades keep their maps. In a smaller one they cover what
+ * is near enough, and sharply enough, that a player who runs would be seen to leave their shadow behind, and be shaded by
+ * it.
+ */
+#define R_SHADOW_KEEP_WORLD 12288.f
+
+/**
  * @brief The cosine of the angle that a light may turn while its cascades keep their maps, which the sun takes minutes
  * to turn, and another light in its place does not keep to.
  */
@@ -748,7 +755,10 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
   const int32_t cascades = R_DirectionalShadowCascades();
   const Vec3 direction = Vec3_Normalize(l->direction);
 
-  const bool keep = r_shadowDirectionalKeep->integer && out->cascades == cascades && out->layer == layer &&
+  const Vec3 across = Box3_Size(renderModels.world->bounds);
+  const bool large = Maxf(across.x, across.y) >= R_SHADOW_KEEP_WORLD;
+
+  const bool keep = large && r_shadowDirectionalKeep->integer && out->cascades == cascades && out->layer == layer &&
                     Vec3_Dot(out->direction, direction) >= R_SHADOW_KEEP_COSINE;
 
   if (!keep) {
@@ -796,15 +806,15 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
     } else {
       const Box3 part = renderModels.world->bsp->shadowBounds;
       if (!Box3_IsNull(part)) {
-        const Box3 across = Mat4_TransformBounds(out->view, part);
+        const Box3 square = Mat4_TransformBounds(out->view, part);
 
-        const Vec3 sides = Box3_Size(across);
+        const Vec3 sides = Box3_Size(square);
         const float band = Maxf(sides.x, sides.y) * R_SHADOW_BOUNDS_FADE;
 
-        bounds.mins.x = across.mins.x - band;
-        bounds.mins.y = across.mins.y - band;
-        bounds.maxs.x = across.maxs.x + band;
-        bounds.maxs.y = across.maxs.y + band;
+        bounds.mins.x = square.mins.x - band;
+        bounds.mins.y = square.mins.y - band;
+        bounds.maxs.x = square.maxs.x + band;
+        bounds.maxs.y = square.maxs.y + band;
 
         out->fade = band / (Maxf(sides.x, sides.y) + 2.f * band);
       }
@@ -1268,7 +1278,7 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
 /**
  * @brief Renders the shadow maps of the view's directional lights.
  * @details The nearer cascades follow the view and all that moves about it, and are redrawn every frame. The
- * two farthest keep their maps for some frames, by `R_FitWorldCascades`. The maps are allocated when the view's directional
+ * two farthest of a large world keep their maps for some frames, by `R_FitWorldCascades`. The maps are allocated when the view's directional
  * lights first cast shadows, so that a world without them spends no memory on them.
  */
 static void R_DrawDirectionalShadows(const RenderView *view) {
