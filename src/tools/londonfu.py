@@ -325,11 +325,9 @@ def build_tile(tile):
   stood, held = [], None
   if dock_tile:
     grid.blocked[zone] = kept
-    stood = docksfu.stand(grid, ground, random.Random(f"docks {seed} {i} {j}"), docks["fields"], docks["square"], docks["strips"])
+    stood = docksfu.stand(grid, ground, random.Random(f"docks {seed} {i} {j}"), docks["fields"], docks["square"], docks["strips"], docks["roads"])
     held = sheds(grid, rows, ground, rng)
-    sq = docks["square"]
-    keeper = random.Random(f"kept {seed} {i} {j}")
-    held = [s for s in held if not (sq[0] <= s[0] < sq[2] and sq[1] <= s[1] < sq[3]) or keeper.random() < docks["shed_share"]]
+    held = [s for s in held if not zone[min(max(int((grid.y1 - s[1]) / terracefu.CELL), 0), zone.shape[0] - 1), min(max(int((s[0] - grid.x0) / terracefu.CELL), 0), zone.shape[1] - 1)]]
   else:
     held = sheds(grid, rows, ground, rng)
   return rows, held, stood
@@ -863,10 +861,10 @@ def solids(stood, ground_level=0.0):
   return wall
 
 
-def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None, docks=None, lanes=None, shed_share=0.25):
+def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None, docks=None, lanes=None):
   """Places the city's terraces, writes their models under `models` and their list to `list_path`, and names the list in
   the map, none within KEEP_OFF of the straights of the `rails` file. With `docks`, a rectangle, its free ground by the water holds the docks
-  of the building set, and only a `shed_share` of its sheds. Returns (terraces, houses, sheds), and the docks' buildings as a fourth, a list."""
+  of the building set, and no shed. Returns (terraces, houses, sheds), and the docks' buildings as a fourth, a list."""
   if entities[0].classname != "worldspawn":
     raise LondonError("the map does not begin with its worldspawn")
   if terrain.shape[:2] != city.shape:
@@ -877,7 +875,7 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
   from terrainfu import rails as railways
   trial = None
   if docks:
-    trial = {"square": tuple(docks), "fields": water_of(terrain, entities), "strips": lane_strips(lanes, 6.0) if lanes else [], "shed_share": shed_share}
+    trial = {"square": tuple(docks), "fields": water_of(terrain, entities), "strips": lane_strips(lanes, 6.0) if lanes else [], "roads": (terrain[..., 0] > 127).astype(float)}
   rows, held, stood = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else (), trial)
   names = write_models(models, seed) + (docksfu.model_names() if docks else [])
   write_list(list_path, names, records(rows, held, stood))
@@ -901,7 +899,6 @@ def add_arguments(p):
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--docks", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="stand docks and works of the building set on the free ground by the water within this rectangle, as a trial")
   p.add_argument("--lanes", metavar="ENT", help="the .ent whose chains of path_corners are the lorries' lanes, which the docks keep clear")
-  p.add_argument("--shed-share", type=float, default=0.25, help="the share of the sheds that stay in the docks' rectangle")
 
 
 def parse_args(argv=None):
@@ -915,7 +912,7 @@ def main(argv=None) -> int:
   try:
     terrain, city = load_city_images(args.terrain, args.city, LondonError)
     entities = read_piped_map(args.input, LondonError)
-    stood, houses, held, docks = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails, args.docks, args.lanes, args.shed_share)
+    stood, houses, held, docks = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails, args.docks, args.lanes)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"londonfu: {e}", file=sys.stderr)

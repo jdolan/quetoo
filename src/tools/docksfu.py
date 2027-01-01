@@ -11,6 +11,7 @@ import buildingfu
 MODELS = "models/mapobjects/streets/buildings"
 QUAY = 9.0  # the apron between the water and a building's front, in metres
 SIDE = 2.0  # the room about a building, that a lorry may pass it
+ROAD_MARGIN = 5.0  # how far from a painted road's edge a building stands
 REACH = 150.0  # how far from the water ground is dockland, where no terrace stands
 LEAST = 2500.0  # the least stretch of free ground that a building stands in, in square metres
 # what stands at what distance from the water: name -> (from, to, weight)
@@ -87,13 +88,15 @@ def zone(grid, fields, square):
   return (distance <= REACH) & (x >= square[0]) & (x < square[2]) & (y >= square[1]) & (y < square[3])
 
 
-def stand(grid, ground, rng, fields, square, strips=()):
+def stand(grid, ground, rng, fields, square, strips=(), roads=None):
   """Docks and works in the free ground of `grid` within `square` (x0, y0, x1, y1): a list of (kind, x, y, z, turn, way, corners of each rectangle)."""
   import numpy as np
   from scipy import ndimage
   distance, ux, uy = (grid.field(f) for f in fields)
   for a, b, half in strips:
     grid.bar_strip(a, b, half)
+  if roads is not None:  # the painted roads, and a margin about them of ROAD_MARGIN metres
+    grid.blocked |= ndimage.binary_dilation(grid.field(roads) > 0.5, iterations=int(ROAD_MARGIN))
   rows, cols = np.indices(grid.blocked.shape)
   x = grid.x0 + (cols + 0.5) * 1.0
   y = grid.y1 - (rows + 0.5) * 1.0
