@@ -76,15 +76,24 @@ REARS = {"yellow": ((140, 116, 84), (150, 128, 92)), "red": ((132, 92, 70), (120
          "brown": ((108, 90, 70), (96, 82, 66)), "stucco": ((150, 128, 92), (126, 106, 82))}
 # what each surface shines with, as its specular map says it: how brightly, and how sharply, from 0 to 1 of the
 # material's specularity
-WALL = (0.45, 0.02)  # a broad, soft sheen, which the moon shows a city by
-STONE = (0.45, 0.1)
-PAINT = (0.4, 0.3)
-GLASS = (0.9, 1.0)
-SLATE = (0.65, 0.12)
-TILES = (0.45, 0.05)
-LEAD = (0.55, 0.2)
-SOIL = (0.25, 0.0)
-SPECULARITY = 8.0  # the sharpest highlight, at a gloss of 1
+SPECULARITY = 2.0  # the sharpest highlight, at a gloss of 1
+REFLECTANCE = 56 / 255  # what every surface reflects, 0.04 linear as 8 bits: stone, brick, slate, clay, plaster, paint and glass alike
+
+
+def shine(gloss):
+  """What a surface of this gloss shines with: the reflectance that is the same for every one, as the brightness that `reflectance` turns back into it at the
+  material's specularity, and its gloss."""
+  return (REFLECTANCE / (8.0 / ((1.0 + SPECULARITY * gloss) ** 4 + 2.0)) ** (1.0 / 2.2), gloss)
+
+
+WALL = shine(0.02)  # a broad, soft sheen, which the moon shows a city by
+STONE = shine(0.1)
+PAINT = shine(0.3)
+GLASS = shine(1.0)
+SLATE = shine(0.12)
+TILES = shine(0.05)
+LEAD = shine(0.2)
+SOIL = shine(0.0)
 
 
 class LondonError(ValueError):
