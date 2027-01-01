@@ -39,6 +39,8 @@ md3fu = "md3fu:main"
 tintfu = "tintfu:main"
 objfu = "objfu:main"
 aofu = "aofu:main"
+jxlfu = "jxlfu:main"
+check-manifests = "check_manifests:main"
 playerfu = "playerfu:main"
 skyfu = "skyfu:main"
 symbolicate-dmp = "symbolicate_dmp:main"
@@ -46,4 +48,4 @@ verify-projects = "verify_projects:main"
 
 [tool.setuptools]
 packages = ["terrainfu"]
-py-modules = ["aces_lines", "aces_traffic", "ai_profile", "aofu", "blockfu", "bridgefu", "check_roads", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "skinfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
+py-modules = ["aces_lines", "aces_traffic", "ai_profile", "aofu", "jxlfu", "check_manifests", "blockfu", "bridgefu", "check_roads", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "skinfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]

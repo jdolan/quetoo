@@ -1443,7 +1443,8 @@ void G_PrecacheItem(const GameItem *it) {
       gi.ModelIndex(data);
     } else if (dlen >= 4 && (!Str_Compare(data + dlen - 4, ".wav") || !Str_Compare(data + dlen - 4, ".ogg"))) {
       gi.SoundIndex(data);
-    } else if (dlen >= 4 && (!Str_Compare(data + dlen - 4, ".png") || !Str_Compare(data + dlen - 4, ".jpg") || !Str_Compare(data + dlen - 4, ".tga"))) {
+    } else if (dlen >= 4 && (!Str_Compare(data + dlen - 4, ".png") || !Str_Compare(data + dlen - 4, ".jpg") || !Str_Compare(data + dlen - 4, ".tga") ||
+                             !Str_Compare(data + dlen - 4, ".jxl"))) {
       gi.ImageIndex(data);
     } else {
       G_Error("%s has unknown data type\n", it->def.classname);

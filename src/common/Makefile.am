@@ -44,6 +44,7 @@ libcommon_la_CFLAGS = \
 	-I$(top_srcdir) \
 	-I$(top_srcdir)/src \
 	@BASE_CFLAGS@ \
+	@JXL_CFLAGS@ \
 	@OBJECTIVELY_CFLAGS@ \
 	@PHYSFS_CFLAGS@ \
 	@SDL3_CFLAGS@
@@ -53,6 +54,7 @@ libcommon_la_LIBADD = \
 	$(top_builddir)/deps/minizip/libminizip.la \
 	$(top_builddir)/src/shared/libshared.la \
 	@BASE_LIBS@ \
+	@JXL_LIBS@ \
 	@OBJECTIVELY_LIBS@ \
 	@PHYSFS_LIBS@ \
 	@SDL3_LIBS@

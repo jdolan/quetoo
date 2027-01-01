@@ -3,6 +3,7 @@
 *~
 *.dll
 !Quetoo.vs15/libs/*/bin/**/*.dll
+/Quetoo.vs15/libs/libjxl*
 *.exe
 *.la
 *.lo

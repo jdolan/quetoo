@@ -440,7 +440,8 @@ static void completionsForStageTexture_enumerate(const char *path, void *data) {
   if (ext == NULL) {
     Str_Format(completion, sizeof(completion), "%s/", name);
   } else {
-    if (Str_CaseCompare(ext, ".png") && Str_CaseCompare(ext, ".jpg") && Str_CaseCompare(ext, ".tga")) {
+    if (Str_CaseCompare(ext, ".png") && Str_CaseCompare(ext, ".jpg") && Str_CaseCompare(ext, ".tga") &&
+        Str_CaseCompare(ext, ".jxl")) {
       return;
     }
 

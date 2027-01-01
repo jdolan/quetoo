@@ -1040,7 +1040,7 @@ void Material_Path(const char *name, char *path, size_t len, AssetContext contex
  * @brief Resolves the path of the specified asset by name within the given context.
  */
 static bool Material_ResolveAsset(Asset *asset, AssetContext context) {
-  const char *extensions[] = { "png", "jpg", "tga" };
+  const char *extensions[] = { "png", "jpg", "tga", "jxl" };
   char name[MAX_QPATH];
 
   Asset_Path(asset->name, name, sizeof(name), context);

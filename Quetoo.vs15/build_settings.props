@@ -10,6 +10,22 @@
        defines $(SDL3Dir), $(SDL3ImageDir), $(SDL3TtfDir) and $(SDL3LibArch). -->
   <Import Project="..\..\ObjectivelyMVC\ObjectivelyMVC.vs15\sdl3.targets" />
 
+  <!-- libjxl, its own release, fetched on demand as SDL3 is. It is for x64 alone: any other platform builds without
+       JPEG-XL. Linux and macOS build the same version: see deps\build-libjxl.sh. -->
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <QuetooJxlVersion>0.13.0</QuetooJxlVersion>
+    <QuetooJxlHash>61f382a964f4669095cd460f0b588ed8fb55500b33f7a16bc03c6ef7dce689d9</QuetooJxlHash>
+    <QuetooJxlPath>$(MSBuildThisFileDirectory)libs\libjxl-$(QuetooJxlVersion)\</QuetooJxlPath>
+    <QuetooJxlIncludePath>$(QuetooJxlPath)include\</QuetooJxlIncludePath>
+    <QuetooJxlLibraryPath>$(QuetooJxlPath)lib\</QuetooJxlLibraryPath>
+    <QuetooJxlLibraries>jxl.lib;jxl_threads.lib</QuetooJxlLibraries>
+    <QuetooJxlDefinitions>HAVE_JXL=1</QuetooJxlDefinitions>
+  </PropertyGroup>
+
+  <Target Name="GetLibjxl" BeforeTargets="ClCompile" Condition="'$(QuetooJxlPath)'!='' And !Exists('$(QuetooJxlPath)')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)GET_LIBJXL.ps1&quot; -Version $(QuetooJxlVersion) -Hash $(QuetooJxlHash)" />
+  </Target>
+
   <!-- This props file is imported before Microsoft.Cpp.props, which only sets
        the default Include/LibraryPath (Windows SDK + CRT dirs) when they are
        empty.  sdl3.targets prepends SDL3 to those paths, which would suppress
@@ -153,14 +169,14 @@
 
 	<DepsIncludePath>$(QuetooPath)deps\rapidjson\;$(QuetooPath)deps\discord-rpc\include\</DepsIncludePath>
 
-    <QuetooFullIncludePath>$(DepsIncludePath);$(OpenALIncludePath);$(OpusIncludePath);$(QuetooIncludePath);$(QuetooPath)src\client\;$(QuetooPath)src\client\ui\;$(QuetooObjectivelyIncludePath);$(QuetooObjectivelyGPUIncludePath);$(QuetooObjectivelyMVCIncludePath);$(QuetooPthreadIncludePath);$(QuetooIconvIncludePath);$(QuetooCURLIncludePath);$(QuetooLibXMLIncludePath);$(QuetooPhysFSIncludePath);$(QuetooZlibIncludePath);$(QuetooCursesIncludePath);$(QuetooFontConfigIncludePath);$(QuetooFreeTypeIncludePath);$(QuetooSDLIncludePath);$(QuetooSDLTTFIncludePath);$(QuetooSDLImageIncludePath);$(QuetoolibsndfileIncludePath);$(QuetooDLFCNIncludePath)</QuetooFullIncludePath>
-    <QuetooFullLibraryPath>$(OpenALLibraryPath);$(OpusLibraryPath);$(QuetooLibraryPath);$(QuetooObjectivelyLibraryPath);$(QuetooObjectivelyGPULibraryPath);$(QuetooObjectivelyMVCLibraryPath);$(QuetooPthreadLibraryPath);$(QuetooIconvLibraryPath);$(QuetooCURLLibraryPath);$(QuetooLibXMLLibraryPath);$(QuetooPhysFSLibraryPath);$(QuetooCursesLibraryPath);$(QuetooFontConfigLibraryPath);$(QuetooFreeTypeLibraryPath);$(QuetooSDLLibraryPath);$(QuetooSDLTTFLibraryPath);$(QuetooSDLImageLibraryPath);$(QuetoolibsndfileLibraryPath);$(QuetooDLFCNLibraryPath)</QuetooFullLibraryPath>
+    <QuetooFullIncludePath>$(DepsIncludePath);$(OpenALIncludePath);$(OpusIncludePath);$(QuetooIncludePath);$(QuetooPath)src\client\;$(QuetooPath)src\client\ui\;$(QuetooObjectivelyIncludePath);$(QuetooObjectivelyGPUIncludePath);$(QuetooObjectivelyMVCIncludePath);$(QuetooPthreadIncludePath);$(QuetooIconvIncludePath);$(QuetooCURLIncludePath);$(QuetooLibXMLIncludePath);$(QuetooPhysFSIncludePath);$(QuetooZlibIncludePath);$(QuetooCursesIncludePath);$(QuetooFontConfigIncludePath);$(QuetooFreeTypeIncludePath);$(QuetooSDLIncludePath);$(QuetooSDLTTFIncludePath);$(QuetooSDLImageIncludePath);$(QuetooJxlIncludePath);$(QuetoolibsndfileIncludePath);$(QuetooDLFCNIncludePath)</QuetooFullIncludePath>
+    <QuetooFullLibraryPath>$(OpenALLibraryPath);$(OpusLibraryPath);$(QuetooLibraryPath);$(QuetooObjectivelyLibraryPath);$(QuetooObjectivelyGPULibraryPath);$(QuetooObjectivelyMVCLibraryPath);$(QuetooPthreadLibraryPath);$(QuetooIconvLibraryPath);$(QuetooCURLLibraryPath);$(QuetooLibXMLLibraryPath);$(QuetooPhysFSLibraryPath);$(QuetooCursesLibraryPath);$(QuetooFontConfigLibraryPath);$(QuetooFreeTypeLibraryPath);$(QuetooSDLLibraryPath);$(QuetooSDLTTFLibraryPath);$(QuetooSDLImageLibraryPath);$(QuetooJxlLibraryPath);$(QuetoolibsndfileLibraryPath);$(QuetooDLFCNLibraryPath)</QuetooFullLibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <WarningLevel>EnableAllWarnings</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>$(ExtraPreprocessorDefinitions);$(QuetooProductDefinitions);$(QuetooPhysFSDefs);HAVE_DLFCN_H=1;WIN32_LEAN_AND_MEAN;SDL_MAIN_HANDLED;NOCRYPT;CURL_STATICLIB;HAVE_STRUCT_TIMESPEC=1;_CRT_SECURE_NO_WARNINGS;__clang__;_CRT_DECLARE_NONSTDC_NAMES=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>$(ExtraPreprocessorDefinitions);$(QuetooProductDefinitions);$(QuetooJxlDefinitions);$(QuetooPhysFSDefs);HAVE_DLFCN_H=1;WIN32_LEAN_AND_MEAN;SDL_MAIN_HANDLED;NOCRYPT;CURL_STATICLIB;HAVE_STRUCT_TIMESPEC=1;_CRT_SECURE_NO_WARNINGS;__clang__;_CRT_DECLARE_NONSTDC_NAMES=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <CLanguageStandard>gnu17</CLanguageStandard>
       <!-- Without BUILDING_OBJECTIVELYGPU defined, this takes the dllimport branch,
            so quetoo correctly imports ObjectivelyGPU.dll's exported data (e.g. the

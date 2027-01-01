@@ -229,6 +229,12 @@ jobs:
         path: quetoo
         fetch-depth: 0
 
+    # Static, and the same version as the Windows build downloads. It goes to a prefix of its own, as Homebrew's
+    # packages may bring a brotli or a libjxl
+    - name: Build libjxl
+      working-directory: quetoo
+      run: ./deps/build-libjxl.sh "$GITHUB_WORKSPACE/libjxl"
+
     # configure writes the product to product.mk, from which apple/Makefile names its bundle,
     # Quetoo.app or Aces.app, and its executables
     - name: Build ${{ needs.product.outputs.name }}
@@ -236,6 +242,7 @@ jobs:
       env:
         VERSION: ${{ needs.product.outputs.version }}
       run: |
+        export PKG_CONFIG_PATH="$GITHUB_WORKSPACE/libjxl/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
         ./configure --with-build-number=$(git rev-list --count HEAD) --with-version=$VERSION CFLAGS='-g -O2' --prefix=/ --with-product=${{ needs.product.outputs.product }}
         make -j$(sysctl -n hw.logicalcpu)
@@ -431,6 +438,11 @@ jobs:
       with:
         path: quetoo
         fetch-depth: 0
+
+    # Static, and the same version as the Windows build downloads
+    - name: Build libjxl
+      working-directory: quetoo
+      run: ./deps/build-libjxl.sh /usr/local
 
     - name: Build ${{ needs.product.outputs.name }}
       working-directory: quetoo

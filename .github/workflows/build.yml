@@ -139,6 +139,11 @@ jobs:
         path: quetoo
         fetch-depth: 0
 
+    # Static, and the same version as the Windows build downloads
+    - name: Build libjxl
+      working-directory: quetoo
+      run: ./deps/build-libjxl.sh /usr/local
+
     # Quetoo's games leave out aces (#1226), which CI adds, to build and test it as a mod of Quetoo as
     # well as the product of its own that it builds below (--with-product=aces).
     - name: Build Quetoo

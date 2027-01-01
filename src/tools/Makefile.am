@@ -101,6 +101,8 @@ EXTRA_DIST = \
 	test_objfu.py \
 	aofu.py \
 	test_aofu.py \
+	jxlfu.py \
+	test_jxlfu.py \
 	playerfu.py \
  	pyproject.toml \
 	skyfu.py \
@@ -109,6 +111,7 @@ EXTRA_DIST = \
 	test_toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py \
+	check_manifests.py \
 	check_published_maps.py \
 	check_roads.py
 

@@ -85,6 +85,9 @@ Get-ChildItem `
   "..\ObjectivelyMVC\ObjectivelyMVC.vs15\libs\SDL3_ttf-*\lib\x64\*.dll" |
   Copy-Item -Destination "$staging\bin\"
 
+# libjxl's DLLs, and brotli's, fetched on demand into libs\ during the build
+Copy-Item "Quetoo.vs15\libs\libjxl-*\bin\*.dll" "$staging\bin\"
+
 # The Visual C++ runtime, which a new PC may lack. Microsoft lets a program ship these beside itself
 $visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 $runtime = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
@@ -92,6 +95,10 @@ $runtime = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" 
 foreach ($library in @("vcruntime140", "vcruntime140_1", "msvcp140")) {
   Copy-Item "$($runtime.FullName)\$library.dll" "$staging\bin\"
 }
+
+# The licenses of the libraries above
+Copy-Item -Path "licenses" -Destination "$staging\lib\licenses" -Recurse
+Remove-Item "$staging\lib\licenses\Makefile*"
 
 # Shaders
 Copy-Item -Path "src\client\renderer\shaders\*" -Destination "$staging\lib\default\shaders\" -Recurse
