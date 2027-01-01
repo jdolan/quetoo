@@ -646,6 +646,8 @@ static void G_Spectate_f(GameClient *cl) {
         gi.ClientPrint(cl, PRINT_HIGH, "Set team to a team's name to join the game\n");
         return;
       }
+    } else if (!G_ClientRequestJoin(cl)) {
+      return;
     }
   }
 

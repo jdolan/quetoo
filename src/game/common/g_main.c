@@ -353,6 +353,8 @@ static void G_RestartGame(bool teamz) {
           cl->persistent.spectator = true;
         }
       }
+    } else if (!cl->persistent.spectator) {
+      cl->persistent.spectator = !G_ClientRequestJoin(cl);
     }
 
     G_ClientUserInfoChanged(cl, cl->persistent.userInfo);
@@ -799,6 +801,8 @@ static void G_CheckRules(void) {
 
     G_InitNumTeams();
 
+    gameLevel.timeLimit = G_LevelTimeLimit(NULL); // each gameplay has its own
+
     restart = true;
 
     gi.BroadcastPrint(PRINT_HIGH, "Gameplay has changed to %s\n", G_GamePlayById(gameLevel.gameplay)->label);
@@ -902,7 +906,7 @@ static void G_CheckRules(void) {
 
   if (g_timeLimit->modified) {
     g_timeLimit->modified = false;
-    gameLevel.timeLimit = G_LevelSetting(g_timeLimit, gameLevel.requested.timeLimit, NULL) * 60 * 1000;
+    gameLevel.timeLimit = G_LevelTimeLimit(NULL);
 
     gi.BroadcastPrint(PRINT_HIGH, "Time limit has been changed to %3.1f\n", gameLevel.timeLimit / 60000.f);
   }
@@ -1139,6 +1143,11 @@ void G_Init(void) {
   G_Ai_Ctf_Init();
 #endif
 
+#if G_GAMEPLAY
+  G_Warmup_Init();
+  G_Duel_Init();
+#endif
+
   G_Vote_Init();
   G_Intermission_Init();
   G_Weather_Init();
@@ -1265,7 +1274,7 @@ void G_Init(void) {
   g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
   g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
   g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
-    "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
+    "Selects deathmatch, instagib, arena or duel combat. Prefix all but duel with team_ for team play, "
     "e.g. team_deathmatch, team_instagib or team_arena.");
   g_deathCam = gi.AddCvar("g_deathCam", "1", CVAR_SERVER_INFO, "Detach the view and watch your corpse after certain deaths (0 off, 1 selected MODs, 2 always).");
   g_deathCamDistance = gi.AddCvar("g_deathCamDistance", "120", 0, "Distance the death camera settles behind the point of death.");
@@ -1341,21 +1350,25 @@ void G_Shutdown(void) {
  * @brief Handles clock and countdown timers for the current level.
  */
 void G_RunTimers(void) {
-  uint32_t time = gameLevel.time;
+  uint32_t played = gameLevel.time, limit = gameLevel.timeLimit;
 
-  if (gameLevel.timeLimit) { // check timeLimit
-    if (time >= (uint32_t) gameLevel.timeLimit) {
+  G_LevelClock(&played, &limit);
+
+  uint32_t time = played;
+
+  if (limit) { // check timeLimit
+    if (played >= limit) {
       gi.BroadcastPrint(PRINT_HIGH, "Time limit hit\n");
       G_EndLevel();
       return;
     }
-    time = gameLevel.timeLimit - gameLevel.time; // count down
+    time = limit - played; // count down
   }
 
   if (gameLevel.frameNum % QUETOO_TICK_RATE == 0) { // send time updates once per second
     gi.SetConfigString(CS_TIME, G_FormatTime(time));
 
-    const uint32_t seconds = gameLevel.time / 1000;
+    const uint32_t seconds = played / 1000;
     gi.SetConfigString(CS_TIME_UP, va("%2u:%02u", seconds / 60, seconds % 60));
 
 #if G_PICKUPS

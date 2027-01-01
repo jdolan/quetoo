@@ -45,6 +45,16 @@
         },
         {
           "class": "View",
+          "identifier": "warmupAnchor",
+          "subviews": [
+            {
+              "class": "WarmupView",
+              "identifier": "warmup"
+            }
+          ]
+        },
+        {
+          "class": "View",
           "identifier": "spectatorAnchor",
           "subviews": [
             {

@@ -197,12 +197,19 @@ static bool G_ItemRestoreOrigin(GameEntity *ent) {
 }
 
 /**
- * @return The entity that respawns in place of the given one: the next of its team, or itself.
+ * @return The entity that respawns in place of the given one: the next of its team that the gameplay
+ * does not withhold, or itself.
  */
 static GameEntity *G_ItemRespawnTarget(GameEntity *ent) {
 
   if (ent->team) {
-    return ent->teamNext ?: ent->teamMaster;
+    GameEntity *next = ent;
+
+    do {
+      next = next->teamNext ?: next->teamMaster;
+    } while (next != ent && next->item && G_InhibitItem(next));
+
+    return next;
   }
 
   return ent;
@@ -1208,7 +1215,8 @@ void G_DropInventoryItem(GameClient *cl, const GameItem *it) {
   const char *name = it->def.name;
 
   // instagib and arena play with the weapons the client spawns with, so only those stay
-  if (gameLevel.gameplay & ~GAMEPLAY_TEAMS) {
+  const GamePlayId gameplay = gameLevel.gameplay & ~GAMEPLAY_TEAMS;
+  if (gameplay == GAMEPLAY_INSTAGIB || gameplay == GAMEPLAY_ARENA) {
     if (it->def.type == ITEM_TYPE_WEAPON || it->def.type == ITEM_TYPE_AMMO) {
       return;
     }
@@ -1258,9 +1266,14 @@ void G_DropInventoryItem(GameClient *cl, const GameItem *it) {
 }
 
 /**
- * @brief Use callback that reveals a hidden item and enables it for pickup.
+ * @brief Use callback that reveals a hidden item and enables it for pickup, unless the gameplay
+ * withholds it.
  */
 static void G_UseItem(GameEntity *ent, GameEntity *other, GameEntity *activator) {
+
+  if (G_InhibitItem(ent)) {
+    return;
+  }
 
   ent->serverFlags &= ~SVF_NO_CLIENT;
   ent->Use = NULL;
@@ -1274,6 +1287,27 @@ static void G_UseItem(GameEntity *ent, GameEntity *other, GameEntity *activator)
   }
 
   gi.LinkEntity(ent);
+}
+
+/**
+ * @return True if the item is placed as the level starts, rather than withheld, or left to take its
+ * turn: of a team of items, only the first that the gameplay does not withhold is placed.
+ */
+static bool G_ItemStartsLevel(const GameEntity *ent) {
+
+  if (G_InhibitItem(ent)) {
+    return false;
+  }
+
+  if (ent->flags & FL_TEAM_SLAVE) {
+    for (const GameEntity *e = ent->teamMaster; e && e != ent; e = e->teamNext) {
+      if (!e->item || !G_InhibitItem(e)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -1296,7 +1330,7 @@ static void G_ResetItem_Common(GameEntity *ent) {
     ent->Touch = NULL;
   }
 
-  if (G_InhibitItem(ent) || (ent->flags & FL_TEAM_SLAVE)) {
+  if (!G_ItemStartsLevel(ent)) {
     ent->serverFlags |= SVF_NO_CLIENT;
     ent->solid = SOLID_NOT;
   }

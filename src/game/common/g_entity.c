@@ -157,31 +157,56 @@ static bool G_LevelOption_isSet(const Entity *entity, const char *key, const cha
 }
 
 /**
- * @brief Resolves what the level requests for a numeric setting: its map list
- * entry, then its worldspawn, then Quetoo's built-in value. A value outside 0 to
- * `INT16_MAX` is unset. Prints the value in effect, and where it came from, which may be the cvar.
+ * @brief Reads what the level requests for a numeric setting: its map list entry, then its worldspawn.
+ * A value outside 0 to `INT16_MAX` is unset.
+ * @return Where the request came from, or `NULL` if there is none, and `requested` is left as it was.
  */
-float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
-
-  const char *source = "built-in";
-  *requested = builtin;
+static const char *G_LevelRequest(const GameEntity *worldspawn, const char *key, float *requested) {
 
   const Entity *entry = G_MapListEntryValue(key);
   if (G_LevelOption_isSet(entry, key, "map list")) {
-    source = "map list";
     *requested = entry->value;
-  } else {
-    const Entity *def = gi.EntityValue(worldspawn->def, key);
-    if (G_LevelOption_isSet(def, key, "worldspawn")) {
-      source = "worldspawn";
-      *requested = def->value;
-    }
+    return "map list";
   }
+
+  const Entity *def = gi.EntityValue(worldspawn->def, key);
+  if (G_LevelOption_isSet(def, key, "worldspawn")) {
+    *requested = def->value;
+    return "worldspawn";
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Resolves what the level requests for a numeric setting, or else Quetoo's built-in value. Prints
+ * the value in effect, and where it came from, which may be the cvar.
+ */
+float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
+
+  *requested = builtin;
+  const char *source = G_LevelRequest(worldspawn, key, requested) ?: "built-in";
 
   const float value = G_LevelSetting(cvar, *requested, &source);
 
   gi.Print("  %s: ^2%g^7 (%s)\n", key, value, source);
   return value;
+}
+
+/**
+ * @brief Resolves the time limit over what the level requested. Where it requested none, which is -1,
+ * the gameplay's own is used: a duel's is shorter.
+ * @param source If not NULL, set to the cvar's name when the cvar's value is used.
+ * @return The time limit, in milliseconds.
+ */
+int32_t G_LevelTimeLimit(const char **source) {
+
+  float requested = gameLevel.requested.timeLimit;
+  if (requested == -1.f) {
+    requested = gameLevel.gameplay == GAMEPLAY_DUEL ? DUEL_TIME_LIMIT : GAME_TIME_LIMIT;
+  }
+
+  return G_LevelSetting(g_timeLimit, requested, source) * 60 * 1000;
 }
 
 /**
@@ -839,7 +864,7 @@ static void G_worldspawn_Music(void) {
  voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it. The renderer substitutes one voxel. Unset, voxels are built.
  block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, 512.
  gravity : Gravity for the level; unset, the movement's applies, 800 for most.
- gameplay : The gameplay mode, one of deathmatch, team_deathmatch, instagib, team_instagib, arena, team_arena (default deathmatch).
+ gameplay : The gameplay mode, one of deathmatch, team_deathmatch, instagib, team_instagib, arena, team_arena, duel (default deathmatch).
  movement : The player movement, one of quetoo, race, quake, quake2, quake3 (default quetoo, or race in the race module).
  items : Item conversion: "default" leaves authored items unchanged; "quetoo", "quake", or "quake2" converts to that roster, suppressing items without equivalents. Independent of movement. Map-list items takes precedence; a named g_items overrides both, applied on full map reload.
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
@@ -847,7 +872,7 @@ static void G_worldspawn_Music(void) {
  num_teams : The number of teams, 2 to 4, in team gameplays; unset, the teams that the map has spawn points or flags for. In CTF, at most the teams that the map has flags for.
  frag_limit : The frag limit; unset, 30.
  capture_limit : The capture limit, in CTF; unset, 8.
- time_limit : The time limit in minutes; unset, 20.
+ time_limit : The time limit in minutes; unset, 20, or 10 in a duel.
  rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour, and overcasts the sky.
  snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard, and overcasts the sky.
  ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest, and overcasts the sky.
@@ -953,7 +978,11 @@ static void G_worldspawn(GameEntity *ent) {
 #if defined(G_CTF)
   gameLevel.captureLimit = G_LevelOption(ent, g_captureLimit, "capture_limit", 8.f, &gameLevel.requested.captureLimit);
 #endif
-  gameLevel.timeLimit = G_LevelOption(ent, g_timeLimit, "time_limit", GAME_TIME_LIMIT, &gameLevel.requested.timeLimit) * 60 * 1000;
+
+  gameLevel.requested.timeLimit = -1.f;
+  source = G_LevelRequest(ent, "time_limit", &gameLevel.requested.timeLimit) ?: "built-in";
+  gameLevel.timeLimit = G_LevelTimeLimit(&source);
+  gi.Print("  time_limit: ^2%g^7 (%s)\n", gameLevel.timeLimit / 60000.f, source);
 
   const Entity *aiMap = G_MapListEntryValue("ai");
   if (aiMap && *aiMap->string) {

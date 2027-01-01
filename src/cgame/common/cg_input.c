@@ -675,6 +675,9 @@ static void Cg_BindKeys_Common(void) {
 
     { "f1", "vote yes" },
     { "f2", "vote no" },
+#if G_GAMEPLAY
+    { "f3", "ready" },
+#endif
 
     { "left alt", "+zoom" },
     { "keypad +", "+zoomIn" },

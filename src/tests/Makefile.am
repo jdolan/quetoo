@@ -46,6 +46,7 @@ TESTS = \
 	check_filesystem \
 	check_g_aces \
 	check_g_ai \
+	check_g_duel \
 	check_g_race \
 	check_http \
 	check_installer \
@@ -297,6 +298,22 @@ check_g_ai_CFLAGS = \
 	-Wno-microsoft-anon-tag \
 	$(TESTS_CFLAGS)
 check_g_ai_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
+check_g_duel_SOURCES = \
+	check_g_duel.c \
+	$(top_srcdir)/src/game/common/g_duel.c \
+	$(top_srcdir)/src/game/common/g_warmup.c \
+	$(top_srcdir)/src/game/default/bg_item.c
+check_g_duel_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/default \
+	-I$(top_srcdir)/src/game/common \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	$(TESTS_CFLAGS)
+check_g_duel_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 
