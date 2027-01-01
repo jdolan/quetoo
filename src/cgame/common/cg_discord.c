@@ -169,6 +169,9 @@ static const char *Cg_DescribeGamePlay_Common(void) {
     case GAMEPLAY_ARENA:
       mode = "Arena";
       break;
+    case GAMEPLAY_DUEL:
+      mode = "Duel";
+      break;
     case GAMEPLAY_INSTAGIB:
       mode = "Instagib";
       break;

@@ -63,7 +63,7 @@
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */
-#define PROTOCOL_MINOR 1073
+#define PROTOCOL_MINOR 1074
 
 /**
  * @brief Game-specific server protocol commands. These are parsed directly by
@@ -183,6 +183,7 @@ typedef enum {
   STAT_TEAM,
   STAT_TECH,
   STAT_TIME,
+  STAT_WARMUP,
   STAT_WEAPON
 } GameStat;
 
@@ -505,6 +506,7 @@ typedef enum {
   GAMEPLAY_DEATHMATCH = 0,
   GAMEPLAY_INSTAGIB = 1,
   GAMEPLAY_ARENA = 2,
+  GAMEPLAY_DUEL = 3,
 
   GAMEPLAY_TEAMS = (1 << 3),
 
@@ -514,7 +516,7 @@ typedef enum {
 } GamePlayId;
 
 /**
- * @brief One of the six modes `GamePlayId` defines, paired with the
+ * @brief One of the seven modes `GamePlayId` defines, paired with the
  * canonical `g_gameplay` cvar string and menu label for it.
  */
 typedef struct {
@@ -536,6 +538,7 @@ static const GamePlay gameplays[] = {
   { GAMEPLAY_TEAM_INSTAGIB,   "team_instagib",   "Team Instagib" },
   { GAMEPLAY_ARENA,           "arena",           "Arena" },
   { GAMEPLAY_TEAM_ARENA,      "team_arena",      "Team Arena" },
+  { GAMEPLAY_DUEL,            "duel",            "Duel" },
 };
 
 /**

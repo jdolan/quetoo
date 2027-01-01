@@ -1109,7 +1109,9 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   G_TossInvisibility(cl);
   G_TossInvulnerability(cl);
 
-  if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
+  const GamePlayId gameplay = gameLevel.gameplay & ~GAMEPLAY_TEAMS;
+
+  if ((gameplay == GAMEPLAY_DEATHMATCH || gameplay == GAMEPLAY_DUEL) && mod != MOD_TRIGGER_HURT) {
 #if G_PICKUPS
     const int32_t backpackMode = G_DropBackpackMode();
     if (backpackMode) {
@@ -1858,6 +1860,8 @@ void G_ClientBegin(GameClient *cl) {
       } else {
         cl->persistent.spectator = true;
       }
+    } else if (!cl->persistent.spectator) {
+      cl->persistent.spectator = !G_ClientRequestJoin(cl);
     }
   }
 
@@ -1905,6 +1909,15 @@ static bool G_AutoJoin_Common(const GameClient *cl) {
   return cl->ai || G_RequestedTeam(cl);
 #endif
 }
+
+/**
+ * @brief The tail of the `G_ClientRequestJoin` chain: there is room for everyone.
+ */
+static bool G_ClientRequestJoin_Common(GameClient *cl) {
+  return true;
+}
+
+GameClientRequestJoinHook G_ClientRequestJoin = G_ClientRequestJoin_Common;
 
 /**
  * @brief The tail of the `G_ClientAnnounced` hook: every client is announced.

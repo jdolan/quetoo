@@ -203,6 +203,7 @@
     <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />
     <ClCompile Remove="..\src\cgame\common\ui\controls\MovementCombatViewController.c" />
     <ClCompile Remove="..\src\cgame\common\ui\hud\CrosshairView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\WarmupView.c" />
     <ClCompile Remove="..\src\cgame\common\ui\hud\ItemTimerView.c" />
     <ClCompile Remove="..\src\cgame\common\ui\hud\PickupView.c" />
     <ClCompile Remove="..\src\cgame\common\ui\hud\PowerupView.c" />

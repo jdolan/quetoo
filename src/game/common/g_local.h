@@ -49,6 +49,8 @@
 #include "g_hook.h"
 #endif
 #include "g_cmd.h"
+#include "g_duel.h"
+#include "g_warmup.h"
 #include "g_combat.h"
 #include "g_entity_func.h"
 #include "g_entity_info.h"

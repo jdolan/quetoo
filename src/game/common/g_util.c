@@ -566,7 +566,7 @@ const GamePlay *G_GamePlayByName(const char *c) {
  * after `GameInfo_ClampGamePlay`, which operates on the scalar id, to recover the
  * `->name` and `->label` for the id it decided on.
  * @details `GameInfo_ClampGamePlay` only ever returns an id that is
- * actually one of the six rows in `gameplays`, so this should never
+ * actually one of the seven rows in `gameplays`, so this should never
  * miss; it falls back to the first entry rather than asserting, matching
  * `G_GamePlayByName`'s own fallback.
  */

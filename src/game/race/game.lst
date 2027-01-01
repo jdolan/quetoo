@@ -13,6 +13,7 @@
 {
 	name "Race"
 	description "Run the course against the clock, and beat the records.\nThe grapple hook is for practice runs only."
+	gameplay "deathmatch team_deathmatch instagib team_instagib arena team_arena"
 	maps "race"
 	practice 0
 }

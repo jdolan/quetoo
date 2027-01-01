@@ -458,6 +458,23 @@ ChatView TextView > Text {
   padding-bottom: 220;
 }
 
+/* below the crosshair and the target name, clear of the vote and the center print above */
+
+#hud #warmupAnchor {
+  alignment: middle-center;
+  autoresizing-mask: contain;
+  padding-top: 340;
+}
+
+#hud #warmup {
+  font-size: 28;
+}
+
+#hud #warmup.countdown {
+  font-size: 96;
+  color: #ffd75c;
+}
+
 #hud #spectatorAnchor {
   alignment: top-right;
   autoresizing-mask: contain;
