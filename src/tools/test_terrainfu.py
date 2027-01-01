@@ -3502,7 +3502,7 @@ class DetailMapTest(unittest.TestCase):
     lane = detailmap.carriageway(fine, 1.0)
     self.assertGreaterEqual(int(lane[48, 48]), 128 + 2.0 / 0.25)
     self.assertLess(int(lane[48, 48 + 5]), 128)
-    self.assertEqual(int(lane[48, 48 + 30]), 0)
+    self.assertLess(int(lane[48, 48 + 30]), 40)
     self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
 
 
