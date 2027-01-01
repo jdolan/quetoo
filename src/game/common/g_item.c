@@ -1266,9 +1266,14 @@ void G_DropInventoryItem(GameClient *cl, const GameItem *it) {
 }
 
 /**
- * @brief Use callback that reveals a hidden item and enables it for pickup.
+ * @brief Use callback that reveals a hidden item and enables it for pickup, unless the gameplay
+ * withholds it.
  */
 static void G_UseItem(GameEntity *ent, GameEntity *other, GameEntity *activator) {
+
+  if (G_InhibitItem(ent)) {
+    return;
+  }
 
   ent->serverFlags &= ~SVF_NO_CLIENT;
   ent->Use = NULL;
