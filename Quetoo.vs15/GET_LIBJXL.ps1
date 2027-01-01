@@ -35,8 +35,9 @@ try {
 
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
   New-Item -ItemType Directory -Force $work | Out-Null
-  & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $zip -C $work
-  if ($LASTEXITCODE) { throw "tar failed to extract $zip" }
+  # by .NET, and not tar, which cannot read the Deflate64 that the release is packed with
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $work)
 
   # what the engine links and ships, and not the tools, nor the libraries that they alone use
   New-Item -ItemType Directory -Force "$work\keep\bin", "$work\keep\include", "$work\keep\lib" | Out-Null
