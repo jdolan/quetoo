@@ -2131,7 +2131,7 @@ matfu batch \
 ```
 
 `--save` controls which outputs to write (any combination of
-`normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
+`diffuse`, `normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
 bases whose name contains `SUBSTR`.
 
 By default batch mode reprocesses each existing `*_norm.png`. With
@@ -2144,3 +2144,84 @@ of normalmaps without compounding:
 matfu batch --preset preset.json --from-diffuse --save normal \
     --files models/weapons/quake2_*/*_norm.png
 ```
+
+### A model's estimates
+
+matfu's own arithmetic can't tell metal from paint, nor a painted shadow from
+a dark material. A trained model can estimate both, and `--estimates DIR`
+gives the batch its estimates as files, in a folder that mirrors the
+textures': for `textures/quake2/crate.jpg`, `DIR/quake2/crate.albedo.png`
+(unlit color), `crate.metal.png`, `crate.rough.png` (grey, white is metal and
+rough) and `crate.normal.png` (the engine's convention). Any may be missing.
+
+```bash
+matfu batch --preset textures/quake2/.mat-fu.json -d textures/quake2 \
+    --estimates ~/estimates --originals ~/originals \
+    --save diffuse,normal,height,spec --replace
+```
+
+With estimates:
+
+- `diffuse` writes `<base>.png`, the diffusemap with the painted light
+  divided out, at its own average color. `d_low` and `d_high` say how much of
+  the broad and of the fine light goes, split at `d_cutoff`; `d_high` is 0
+  unless a texture needs it, as seams and painted lines are fine too.
+- `spec` writes `<base>_spec.png`: rgb is the reflectance at normal incidence
+  (0.04 where it is not metal, `s_metal_reflectance` in the diffusemap's hue
+  where it is), and alpha is gloss, from the roughness. The renderer's
+  exponent is `(1 + specularity * gloss)^4`.
+- `normal` starts from the estimate, and the heightmap is integrated from it.
+
+`--originals DIR` mirrors the textures' too, and holds the diffusemaps to
+read, so that a pass never reads what an earlier one wrote. `--replace`
+removes a written map's sibling in another format.
+
+What was chosen for one texture goes in the preset, over the folder's
+parameters, so that the whole set can be made again:
+
+```json
+{ "params": { "s_cavity_strength": 0.5 },
+  "textures": { "crate": { "s_metal_gain": 0.0 } } }
+```
+
+### A material for each texture
+
+A folder's preset may name what each texture is made of, by eye, and say once
+what that means for the folder:
+
+```json
+{ "params": { "d_gain": 8.0, "s_tint": 0.8 },
+  "materials": { "steel": { "s_metal": 0.4, "specularity_mean": 3.5 },
+                 "stone": { "specularity_mean": 3.0 } },
+  "textures": { "crate": { "material": "steel" },
+                "floor1": { "material": "stone", "s_reflect": 0.25 } } }
+```
+
+A texture's parameters are the folder's `params`, then its material's in
+`materials`, then its own. The material names are matfu's classes (`steel`,
+`metal`, `copper`, `rust`, `paint`, `concrete`, `stone`, `wood`, `earth`), each
+with its albedo, and `materials` holds the folder's own version of a class.
+
+- `d_gain` brightens a set that was painted too dark, in linear light, toward
+  its material's albedo, and no further than brings a texture's brightest
+  fiftieth to `d_peak` (0.8). `d_glow_above` leaves texels brighter than it
+  alone: they are lamps.
+- `s_tint` (0 to 1) gives what is not metal a reflectance in the diffusemap's
+  hue, at the same luminance, as the old specularmaps did. 0 is a white
+  highlight.
+- `s_reflect` scales all that a texture reflects. A floor or a ceiling is
+  seen at a shallow angle with a lamp beyond it, where a highlight is at its
+  strongest; 0.25 cools one, and 0.5 a wall that clips under a lamp.
+- `specularity_mean` writes the material's `specularity` as this value over
+  the specularmap's mean gloss, so that textures of one class have highlights
+  of one sharpness whatever their maps. For a texture that borrows another's
+  specularmap, the mean is the borrowed map's. A texture's own `specularity`
+  is written as it is.
+- `own_maps: true` ends a texture's borrowing: it gets a normalmap and a
+  specularmap by its own name, and its material's `normalmap` and
+  `specularmap` lines go. With `n_source: "estimate"` the normalmap is the
+  model's; `"keep"` leaves a texture's normalmap as it is.
+
+A folder's batch is run twice after a change to gloss: a borrower reads the
+specularmap that the first run wrote. A diffusemap with an alpha channel stays
+a PNG and keeps it.

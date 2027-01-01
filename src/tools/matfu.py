@@ -500,6 +500,303 @@ def specular_from_diffuse(diffuse_u8: np.ndarray, height_u8: np.ndarray | None,
   return np.clip(spec * 255.0, 0, 255).astype(np.uint8)
 
 
+# The renderer decodes a texture by a plain power (toLinear in gamma.glsl), and not by sRGB's piecewise curve:
+# these are its own, so that a reflectance written here is the one that it reads.
+GAMMA = 2.2
+
+
+def srgb_to_linear(c: np.ndarray) -> np.ndarray:
+  """Encoded [0, 1] to linear light, as the renderer's toLinear."""
+  return (np.clip(np.asarray(c, dtype=np.float32), 0.0, 1.0) ** GAMMA).astype(np.float32)
+
+
+def linear_to_srgb(c: np.ndarray) -> np.ndarray:
+  """Linear light [0, 1] to encoded, as the renderer's toGamma."""
+  return (np.clip(np.asarray(c, dtype=np.float32), 0.0, 1.0) ** (1.0 / GAMMA)).astype(np.float32)
+
+
+# The renderer's highlight exponent is (1 + specularity * gloss)^4 (sampleMaterialSpecular in material.glsl).
+def gloss_exponent(gloss: float, specularity: float) -> float:
+  return (1.0 + specularity * gloss) ** 4
+
+
+def _as_size(a: np.ndarray, like: np.ndarray) -> np.ndarray:
+  """An estimate at the diffusemap's size: a model works at a size of its own."""
+  h, w = like.shape[:2]
+  if a.shape[:2] == (h, w):
+    return a
+  shrink = a.shape[0] > h or a.shape[1] > w
+  return cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA if shrink else cv2.INTER_CUBIC)
+
+
+def delight_diffuse(diffuse_u8: np.ndarray, albedo_u8: np.ndarray, *,
+                    low: float = 1.0, high: float = 0.0, cutoff: float = 0.1,
+                    chroma: float = 0.0, tiling: bool = True) -> np.ndarray:
+  """Take the painted light out of a diffusemap, by a model's estimate of its unlit color.
+
+  The light is the ratio of the two luminances. It is split at `cutoff` (as split_bands), and `low` of
+  its broad part (a gradient, a pool of light) and `high` of its fine part (an edge's highlight and its
+  shadow) are divided out of the diffusemap. The fine part is also where seams, rivets' outlines and
+  painted lines are, which describe the thing, and a model smooths them away: `high` is 0 unless a
+  texture needs it. `chroma` of the estimate's hue is taken too, for a light that was painted in color.
+  The result keeps the diffusemap's average color, in linear light, so that a room is as bright and as
+  colored as it was. The texels are the diffusemap's own: nothing of the estimate's blur comes over.
+  """
+  d = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0)
+  a = srgb_to_linear(_as_size(albedo_u8[:, :, :3], diffuse_u8).astype(np.float32) / 255.0)
+  weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+  ld = np.maximum(d @ weights, 1e-4)
+  la = np.maximum(a @ weights, 1e-4)
+  light = np.log(ld) - np.log(la)
+  light -= float(light.mean())
+  removed = split_bands(light, cutoff, low, high, tiling) if (low, high) != (1.0, 1.0) else light
+  out = d * np.exp(-removed)[:, :, None]
+  if chroma > 1e-3:
+    lo = np.maximum(out @ weights, 1e-4)
+    out = out * (1.0 - chroma) + (a * (lo / la)[:, :, None]) * chroma
+  mean_in = d.reshape(-1, 3).mean(axis=0)
+  mean_out = np.maximum(out.reshape(-1, 3).mean(axis=0), 1e-6)
+  out = out * (mean_in / mean_out)
+  return np.clip(linear_to_srgb(out) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+DIELECTRIC_REFLECTANCE = 0.04
+METAL_REFLECTANCE = 0.55
+
+# What a texture is made of, as a person judged it: the models that estimate metal and roughness from a
+# picture were trained on photographs, and give a dark painted game texture much the same answer whether
+# it is stone or steel. Their answers do differ within a texture, where a rivet is not the plate and a
+# seam is not the slab. So the level comes from here, and the variation about it from the estimate.
+# Each is a set of parameters that a texture's own override; `specularity` is the material's, which
+# --mat writes: the sharpest highlight that the texture's gloss reaches is (1 + specularity)^4.
+# `albedo` is the linear luminance that such a thing has on average in the world, as published tables of
+# measured albedo give it (coal 0.04, weathered iron and rust 0.08 to 0.15, dark wood 0.1, old stone and
+# brick 0.15 to 0.3, old concrete 0.25): what a set that was painted too dark is brought toward (brighten).
+MATERIALS = {
+  "steel":    {"s_metal": 0.70, "s_metal_tint": 0.15, "s_gloss": 0.65, "specularity": 3.2, "albedo": 0.20},
+  "metal":    {"s_metal": 0.35, "s_metal_tint": 0.30, "s_gloss": 0.50, "specularity": 2.8, "albedo": 0.09},
+  "copper":   {"s_metal": 0.50, "s_metal_tint": 1.00, "s_gloss": 0.55, "specularity": 2.8, "albedo": 0.12},
+  "rust":     {"s_metal": 0.12, "s_metal_tint": 0.50, "s_gloss": 0.40, "specularity": 2.4, "albedo": 0.10},
+  "paint":    {"s_metal": 0.05, "s_metal_tint": 0.15, "s_gloss": 0.55, "specularity": 2.5},
+  # no part of these is metal, whatever the estimate makes of a dark seam. Stone and brick have exponents
+  # of about 10 to 15: at 1 to 4 a torch beside a wall gives no glint at all, and a room reads as matt
+  # card (Jay, on cistern). That holds for textures of a true albedo: on ones painted ten times too dark
+  # the same highlight is a pale sheen over the whole surface. A worn or wet floor names a higher gloss
+  # and specularity of its own, for an exponent of 40 or so
+  "concrete": {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.30, "specularity": 1.2, "albedo": 0.25},
+  "stone":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.50, "specularity": 1.8, "albedo": 0.15},
+  "wood":     {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.40, "specularity": 1.6, "albedo": 0.10},
+  "earth":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.20, "specularity": 1.0, "albedo": 0.12},
+}
+
+
+def material_params(params: dict) -> dict:
+  """The parameters with their material's beneath them: {"material": "rust", "s_gloss": 0.4}."""
+  return {**MATERIALS.get(str(params.get("material", "")), {}), **params}
+
+
+def _about_mean(a: np.ndarray | None, like: np.ndarray) -> np.ndarray:
+  """An estimate's variation about its own mean, at the diffusemap's size; nothing, with no estimate."""
+  if a is None:
+    return np.zeros(like.shape[:2], dtype=np.float32)
+  a = _as_size(a.astype(np.float32), like)
+  return a - float(a.mean())
+
+
+LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def brighten_gain(diffuse_u8: np.ndarray, params: dict, glow: np.ndarray | None = None) -> float:
+  """The gain, in linear light, that brings a texture painted too dark to what it shows. `d_gain` is its
+  set's, one for all of a folder, so that the textures stay in the proportion that their painters gave
+  them. `d_albedo_pull` of the way from there to its material's `albedo` it is corrected, by at most
+  `d_albedo_limit` times either way. Nothing reflects more light than falls on it: the gain is no more
+  than brings the texture's brightest fiftieth to `d_peak`, which holds a pale panel among dark ones.
+  1 with no `d_gain`: a set that is as bright as it should be."""
+  params = material_params(params)
+  gain = float(params.get("d_gain", 1.0))
+  target = float(params.get("albedo", 0.0))
+  if abs(gain - 1.0) < 1e-3 or target <= 0.0:
+    return gain
+  lum = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0) @ LUMA
+  if glow is not None:
+    lum = lum[glow < 0.1] if bool((glow < 0.1).any()) else lum
+  limit = float(params.get("d_albedo_limit", 1.4))
+  correct = np.clip(target / max(gain * float(lum.mean()), 1e-5), 1.0 / limit, limit)
+  gain *= float(correct) ** float(params.get("d_albedo_pull", 0.5))
+  peak = float(np.percentile(lum, 98))
+  return max(1.0, min(gain, float(params.get("d_peak", 0.8)) / max(peak, 1e-5)))
+
+
+def brighten(diffuse_u8: np.ndarray, gain: float, glow: np.ndarray | None = None,
+             seed: int = 0) -> np.ndarray:
+  """The diffusemap times `gain` in linear light, which keeps its hues and its contrast. What would pass
+  white is eased under it, from 0.6. Texels that glow (`glow`, in [0, 1], from the texture's glow stage:
+  a lamp, lava, a screen) are light and not albedo, and stay. Eight bits stretched this far show bands
+  in the shadows, so the result is dithered as it is rounded, alike every time for one `seed`."""
+  if abs(gain - 1.0) < 1e-3:
+    return diffuse_u8
+  lin = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0)
+  out = lin * gain
+  knee = 0.6
+  out = np.where(out > knee, knee + (1.0 - knee) * np.tanh((out - knee) / (1.0 - knee)), out)
+  if glow is not None:
+    g = np.clip(_as_size(glow.astype(np.float32), diffuse_u8), 0.0, 1.0)[:, :, None]
+    out = out * (1.0 - g) + lin * g
+  rng = np.random.RandomState(seed)
+  noise = rng.uniform(-0.5, 0.5, out.shape) + rng.uniform(-0.5, 0.5, out.shape)
+  return np.clip(linear_to_srgb(out) * 255.0 + 0.5 + 0.5 * noise, 0, 255).astype(np.uint8)
+
+
+# the textures of a material's glowing stage, by the names that Quetoo's sets give them
+GLOW_SUFFIXES = ("_luma", "_glow", "_fx", "fx")
+
+
+def _load_glow(parent: Path, base: str, diffuse_u8: np.ndarray | None = None,
+               above: float = 0.0) -> np.ndarray | None:
+  """Where a texture glows, in [0, 1]: its glow stage's texture, by name. A lamp with none is found by
+  `above`, a linear luminance that no surface of a set painted dark has: what is brighter is light."""
+  for suffix in GLOW_SUFFIXES:
+    for ext in DIFFUSE_EXTS:
+      path = parent / (base + suffix + ext)
+      if path.is_file():
+        glow = np.array(Image.open(path).convert("L")).astype(np.float32) / 255.0
+        glow = cv2.GaussianBlur(glow, (0, 0), 1.5)
+        return np.clip(glow * 4.0, 0.0, 1.0)
+  if diffuse_u8 is not None and above > 0.0:
+    lum = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0) @ LUMA
+    glow = cv2.GaussianBlur((lum > above).astype(np.float32), (0, 0), 1.5)
+    if float(glow.max()) > 0.1:
+      return np.clip(glow * 4.0, 0.0, 1.0)
+  return None
+
+
+def metal_mask(like: np.ndarray, metal: np.ndarray | None, params: dict) -> tuple[np.ndarray, np.ndarray]:
+  """How much of each texel is bare metal, in [0, 1], and the estimate's variation that made it so."""
+  params = material_params(params)
+  vary = _about_mean(metal, like) * float(params.get("s_metal_vary", 1.0))
+  return np.clip(float(params.get("s_metal", 0.0)) + vary, 0.0, 1.0), vary
+
+
+def darken_metal(diffuse_u8: np.ndarray, metal: np.ndarray | None, params: dict) -> np.ndarray:
+  """The diffusemap with what its metal reflects taken out of it. These textures paint metal in the color
+  that it is seen in, and the renderer adds the reflection to that: a steel panel under a lamp is then
+  lit twice. Metal's linear color is multiplied by 1 - `d_metal` * its reflectance, and not to black, as
+  a strict metal would be: indoors there is little for it to mirror."""
+  params = material_params(params)
+  amount = float(params.get("d_metal", 1.0))
+  m, _ = metal_mask(diffuse_u8, metal, params)
+  if amount < 1e-3 or float(m.max()) < 1e-3:
+    return diffuse_u8
+  keep = 1.0 - amount * float(params.get("s_metal_reflectance", METAL_REFLECTANCE)) * m
+  lin = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0) * keep[:, :, None]
+  return np.clip(linear_to_srgb(lin) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np.ndarray | None,
+                     height_u8: np.ndarray | None, params: dict) -> np.ndarray:
+  """The specularmap that the renderer reads: rgb is the reflectance at normal incidence, encoded as the
+  renderer decodes it, and alpha is gloss, which scales the material's `specularity`.
+
+  `s_metal` is how much of the texture is bare metal, and `s_gloss` how glossy it is, as its material
+  says (MATERIALS). `metal` and `rough` are a model's estimates in [0, 1], or None: `s_metal_vary` and
+  `s_gloss_vary` of their variation about their means is added. What is not metal reflects
+  DIELECTRIC_REFLECTANCE, in `s_tint` of the diffusemap's hue. `s_gloss_detail` makes the darker fine shades duller. Metal reflects `s_metal_reflectance` in the hue of the
+  diffusemap, as much as `s_metal_tint` says: steel hardly has one, and brass and copper have. Where
+  there is more metal the texture is glossier too, by `s_gloss_metal`, as rust and dirt are dull.
+  Cavities, by the heightmap, reflect less and are duller.
+  """
+  params = material_params(params)
+  h, w = diffuse_u8.shape[:2]
+  get = lambda k, d: float(params.get(k, d))
+  m, vary = metal_mask(diffuse_u8, metal, params)
+  gloss = get("s_gloss", 0.5) - _about_mean(rough, diffuse_u8) * get("s_gloss_vary", 1.0) \
+    + vary * get("s_gloss_metal", 0.5)
+  detail = get("s_gloss_detail", 0.0)
+  if abs(detail) > 1e-3:
+    # dirt, soot and rust are darker than what they lie on, and duller: the diffusemap's fine shades, in
+    # units of their own spread, so that a dark texture counts as a bright one does
+    shade = _to_luminance(diffuse_u8)
+    sigma = max(2.0, min(h, w) / 16.0)
+    pad = min(int(3 * sigma), h, w)
+    broad = cv2.GaussianBlur(np.pad(shade, pad, mode="wrap"), (0, 0), sigma)[pad:pad + h, pad:pad + w]
+    shade = shade - broad
+    gloss = gloss + detail * np.clip(shade / max(float(shade.std()), 1e-4), -2.0, 2.0)
+
+  cavity = np.ones((h, w), dtype=np.float32)
+  strength = get("s_cavity_strength", 0.5)
+  if height_u8 is not None and strength > 1e-3:
+    cavity = 1.0 - strength * (1.0 - _as_size(height_u8, diffuse_u8).astype(np.float32) / 255.0)
+
+  lin = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0)
+  lum = np.maximum(lin @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32), 1e-4)
+  hue = np.minimum(lin / lum[:, :, None], 3.0)
+  tint = get("s_metal_tint", 0.5)
+  metal_rgb = get("s_metal_reflectance", METAL_REFLECTANCE) * ((1.0 - tint) + tint * hue)
+  # what is not metal reflects without color, in the world. The sets that were painted before this had
+  # specularmaps in the diffusemap's own hue, and their glints were golden on brick and green on moss:
+  # `s_tint` of that hue is kept, at the same luminance, where a set's look depends on it
+  plain = DIELECTRIC_REFLECTANCE * ((1.0 - get("s_tint", 0.0)) + get("s_tint", 0.0) * hue)
+  reflectance = plain * (1.0 - m[:, :, None]) + metal_rgb * m[:, :, None]
+  # `s_reflect` scales it all: a floor or a ceiling is seen at a shallow angle with a lamp beyond it, where
+  # a highlight is at its strongest and longest, and is cooled by it
+  reflectance *= cavity[:, :, None] * get("s_reflect", 1.0)
+  gloss = np.clip(gloss * cavity, 0.0, 1.0)
+
+  rgba = np.empty((h, w, 4), dtype=np.uint8)
+  rgba[:, :, :3] = np.clip(linear_to_srgb(reflectance) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+  rgba[:, :, 3] = np.clip(gloss * 255.0 + 0.5, 0, 255).astype(np.uint8)
+  return rgba
+
+
+def add_structure(normal_u8: np.ndarray, structure_u8: np.ndarray, weight: float) -> np.ndarray:
+  """A normalmap with `weight` of another's slopes added: one model draws the fine grain, and another
+  the frames, rivets and slabs, which it does not mistake paint for."""
+  a = normal_u8.astype(np.float32) / 127.5 - 1.0
+  b = _as_size(structure_u8, normal_u8).astype(np.float32) / 127.5 - 1.0
+  x = a[:, :, 0] / np.maximum(a[:, :, 2], 0.05) + weight * b[:, :, 0] / np.maximum(b[:, :, 2], 0.05)
+  y = a[:, :, 1] / np.maximum(a[:, :, 2], 0.05) + weight * b[:, :, 1] / np.maximum(b[:, :, 2], 0.05)
+  v = np.stack([x, y, np.ones_like(x)], axis=2)
+  v /= np.linalg.norm(v, axis=2, keepdims=True)
+  return np.clip((v + 1.0) * 127.5, 0, 255).astype(np.uint8)
+
+
+def update_mat(mat_path: Path, diffusemap: str, values: dict, drop: tuple = ()):
+  """Set `values` in a material's outer block, and remove the keys in `drop`; its other lines stay.
+  A material that does not exist is made, for `diffusemap`."""
+  if mat_path.is_file():
+    lines = mat_path.read_text().splitlines()
+  else:
+    lines = ["{", f"\tdiffusemap {diffusemap}", "}"]
+  out, depth, done = [], 0, set()
+  for line in lines:
+    token = line.split()[0] if line.split() else ""
+    if token == "}" and depth == 1:
+      for key, value in values.items():
+        if key not in done:
+          out.append(f"\t{key} {value}")
+    if depth == 1 and token in drop:
+      continue
+    if depth == 1 and token in values:
+      line = f"\t{token} {values[token]}"
+      done.add(token)
+    depth += line.count("{") - line.count("}")
+    out.append(line)
+  mat_path.write_text("\n".join(out) + "\n")
+
+
+def _material_of(parent: Path, base: str) -> Path:
+  """The .mat that wears the diffusemap `base`: its own, or one of another name that names it
+  (ex_floor.mat with `diffusemap evil/ex_floor_d`), whose name the normalmap and specularmap then take."""
+  own = parent / (base + ".mat")
+  if own.is_file():
+    return own
+  for mat in sorted(parent.glob("*.mat")):
+    if _parse_mat(mat).get("diffusemap", "").split("/")[-1] == base:
+      return mat
+  return own
+
+
 # ---------------------------------------------------------------------------
 # Pipeline (pure functions, shared by GUI and CLI)
 # ---------------------------------------------------------------------------
@@ -1831,6 +2128,47 @@ def _save_spec_jpg(out_path: Path, spec: np.ndarray):
   img.save(out_path, quality=92, optimize=True)
 
 
+def _save_rgba_png(out_path: Path, rgba: np.ndarray):
+  Image.fromarray(rgba, mode="RGBA" if rgba.shape[2] == 4 else "RGB").save(out_path, optimize=True)
+
+
+def _replace_siblings(out_path: Path):
+  """Remove the same map in another format, which would otherwise ship beside the new one."""
+  for ext in (".jpg", ".jpeg", ".png", ".tga"):
+    other = out_path.with_suffix(ext)
+    if other != out_path and other.is_file():
+      other.unlink()
+
+
+# A model's estimates for a texture are files in a folder that mirrors the textures': for
+# textures/quake2/crate.jpg, <estimates>/quake2/crate.albedo.png and so on. Whatever made them, matfu
+# reads them alike. The normal estimate is in the engine's convention already.
+ESTIMATES = ("albedo", "metal", "rough", "normal", "normal2")
+
+
+def _mirrored(root: Path | None, parent: Path) -> Path | None:
+  """`parent`'s place under `root`, a folder that mirrors the textures' root."""
+  if root is None:
+    return None
+  textures = _textures_root(parent)
+  return root / parent.relative_to(textures) if textures else root
+
+
+def _load_estimates(folder: Path | None, base: str) -> dict[str, np.ndarray]:
+  found = {}
+  if folder is None:
+    return found
+  for kind in ESTIMATES:
+    path = folder / f"{base}.{kind}.png"
+    if path.is_file():
+      img = Image.open(path)
+      if kind in ("albedo", "normal", "normal2"):
+        found[kind] = np.array(img.convert("RGB"))
+      else:
+        found[kind] = np.array(img.convert("L")).astype(np.float32) / 255.0
+  return found
+
+
 def _enumerate_bases(directory: Path) -> list[tuple[str, Path]]:
   """Discover (base, parent) pairs by scanning for diffuse files."""
   bases: dict[tuple[Path, str], None] = {}
@@ -1845,6 +2183,11 @@ def _enumerate_bases(directory: Path) -> list[tuple[str, Path]]:
 def cmd_batch(args) -> int:
   preset = json.loads(Path(args.preset).read_text())
   params = dict(preset.get("params") or {})
+  # what was chosen for one texture, over the folder's: {"textures": {"crate": {"s_metal_gain": 0.5}}}
+  per_texture = preset.get("textures") or {}
+  estimates_root = Path(args.estimates).expanduser() if getattr(args, "estimates", None) else None
+  originals_root = Path(args.originals).expanduser() if getattr(args, "originals", None) else None
+  replace = getattr(args, "replace", False)
   # a preset without the key tiles, as every one saved before it; --no-tiling overrides it
   tiling = bool(preset.get("tiling", True)) and not getattr(args, "no_tiling", False)
   params["tiling"] = tiling
@@ -1852,7 +2195,7 @@ def cmd_batch(args) -> int:
   as_heightmap = preset.get("height_convention", "Heightmap") == "Heightmap"
   generate_height = bool(preset.get("generate_height", True))
   save_set = set(s.strip() for s in args.save.split(",") if s.strip())
-  unknown = save_set - {"normal", "height", "spec"}
+  unknown = save_set - {"diffuse", "normal", "height", "spec"}
   if unknown:
     print(f"Unknown --save targets: {', '.join(unknown)}", file=sys.stderr)
     return 2
@@ -1883,19 +2226,75 @@ def cmd_batch(args) -> int:
 
   ok = 0
   skipped = 0
+  folder_params, folder_tiling, all_saves = params, tiling, save_set
   for base, parent in sorted(bases):
-    diffuse_path = _find_diffuse(parent, base)
-    normal_path = parent / (base + NORMAL_SUFFIX + NORMAL_EXT)
-    spec_path = parent / (base + SPEC_SUFFIX + SPEC_EXT)
+    own = per_texture.get(base) or {}
+    # a folder's own version of a material, {"materials": {"metal": {"s_metal_tint": 0.8}}}: Quake's metal
+    # is not a factory's
+    kind = (preset.get("materials") or {}).get(str(own.get("material", folder_params.get("material", ""))), {})
+    params = material_params({**folder_params, **kind, **own})
+    if "specularity" in own and "specularity_mean" not in own:
+      params.pop("specularity_mean", None)  # a texture's own specularity is the one written
+    tiling = bool(params.get("tiling", folder_tiling)) and not getattr(args, "no_tiling", False)
+    params["tiling"] = tiling
+    # the diffusemap is read from the originals, where they are given: a pass never reads its own output
+    source_parent = _mirrored(originals_root, parent) or parent
+    diffuse_path = _find_diffuse(source_parent, base)
+    estimates = _load_estimates(_mirrored(estimates_root, parent), base)
+    gloss = bool(estimates) or bool(preset.get("gloss", False))
+    # the maps take the material's name, which is the diffusemap's unless a .mat of another name wears it
+    mat_path = _material_of(parent, base)
+    normal_path = parent / (mat_path.stem + NORMAL_SUFFIX + NORMAL_EXT)
+    spec_path = parent / (mat_path.stem + SPEC_SUFFIX + (".png" if gloss else SPEC_EXT))
+    # "n_source": "keep" leaves the normalmap and the heightmap that the texture has as they are, where a
+    # person made them and they are better than an estimate; cavities are still read from that heightmap
+    keep = params.get("n_source") == "keep"
+    save_set = all_saves - {"normal", "height"} if keep else all_saves
+    # A material may borrow another's normalmap or specularmap: the color variants of one texture share
+    # them. It goes on borrowing, and the map is made with the texture that owns it, not here. A map of
+    # the material's own under another name (wizmet1_2_own) is written under that name.
+    # "own_maps": true ends the borrowing: the texture gets a normalmap and a specularmap of its own, by its
+    # own name, and its .mat no longer names another's
+    own_maps = bool(params.get("own_maps", False))
+    named = _parse_mat(mat_path) if mat_path.is_file() and not own_maps else {}
+    for key, target in (("normalmap", "normal"), ("specularmap", "spec")):
+      stem = named.get(key, "").split("/")[-1]
+      if not stem:
+        continue
+      if stem.startswith(mat_path.stem):
+        # the renderer looks for the name with the map's suffix before the bare name (material.c): a .mat
+        # that says "specularmap quake/cop4_5_own" wears cop4_5_own_spec
+        if key == "specularmap":
+          spec_path = parent / (stem + ("" if stem.endswith(SPEC_SUFFIX) else SPEC_SUFFIX) + spec_path.suffix)
+        else:
+          normal_path = parent / (stem + ("" if stem.endswith(NORMAL_SUFFIX) else NORMAL_SUFFIX) + NORMAL_EXT)
+      else:
+        save_set = save_set - ({"normal", "height"} if target == "normal" else {"spec"})
 
     # Need a normal source for normal/height save targets
     needs_normal_src = bool({"normal", "height"} & save_set)
-    needs_diffuse = "spec" in save_set
+    needs_diffuse = bool({"spec", "diffuse"} & save_set)
+
+    diffuse = None
+    if needs_diffuse or "normal" in estimates:
+      if diffuse_path is None:
+        if needs_diffuse:
+          print(f"  - {base}: no diffuse, skipping spec")
+      else:
+        diffuse = _load_image_rgb(diffuse_path)
 
     norm_rgb = None
     norm_alpha = None
     generated = None
-    if needs_normal_src and args.from_diffuse:
+    if keep:
+      kept = _resolve_mat_assets(parent, mat_path.stem).get("normalmap") or normal_path
+      loaded = _load_normal_rgba(kept)
+      if loaded is not None:
+        norm_alpha = loaded[1]
+    if needs_normal_src and "normal" in estimates:
+      norm_rgb = estimates["normal"]
+      norm_alpha = np.full(norm_rgb.shape[:2], 255, dtype=np.uint8)
+    elif needs_normal_src and args.from_diffuse:
       if diffuse_path is None:
         print(f"  - {base}: no diffuse, skipping")
         skipped += 1
@@ -1908,19 +2307,14 @@ def cmd_batch(args) -> int:
         high_gain=float(params.get("n_freq_high_gain", 1.0)),
         tiling=tiling)
     elif needs_normal_src:
-      loaded = _load_normal_rgba(normal_path)
+      kept = _resolve_mat_assets(source_parent, mat_path.stem).get("normalmap") \
+        or source_parent / normal_path.name
+      loaded = _load_normal_rgba(kept)
       if loaded is None:
         print(f"  - {base}: no normalmap, skipping")
         skipped += 1
         continue
       norm_rgb, norm_alpha = loaded
-
-    diffuse = None
-    if needs_diffuse:
-      if diffuse_path is None:
-        print(f"  - {base}: no diffuse, skipping spec")
-      else:
-        diffuse = _load_image_rgb(diffuse_path)
 
     # Process pipeline
     proc_normal = None
@@ -1932,17 +2326,45 @@ def cmd_batch(args) -> int:
       norm_rgb = proc_normal
       norm_alpha = proc_height
     elif norm_rgb is not None:
-      proc_normal = process_normal(
-        to_engine_normal(norm_rgb, source_is_directx=source_is_directx), params)
+      if "normal" in estimates:
+        if diffuse is not None:
+          norm_rgb = _as_size(norm_rgb, diffuse)
+        if "normal2" in estimates and float(params.get("n_structure", 0.0)) > 1e-3:
+          norm_rgb = add_structure(norm_rgb, estimates["normal2"], float(params["n_structure"]))
+        proc_normal = process_normal(norm_rgb, params)
+      else:
+        proc_normal = process_normal(
+          to_engine_normal(norm_rgb, source_is_directx=source_is_directx), params)
       if generate_height:
         proc_height = process_height(proc_normal, params, as_heightmap=as_heightmap)
 
+    gain = 1.0
+    glow = None
+    if diffuse is not None and gloss:
+      glow = _load_glow(source_parent, base, diffuse, float(params.get("d_glow_above", 0.0)))
+      if glow is not None:
+        glow = _as_size(glow, diffuse)
+      gain = brighten_gain(diffuse, params, glow)
+    proc_diffuse = None
+    if diffuse is not None and "albedo" in estimates:
+      proc_diffuse = delight_diffuse(
+        diffuse, estimates["albedo"],
+        low=float(params.get("d_low", 1.0)), high=float(params.get("d_high", 0.0)),
+        cutoff=float(params.get("d_cutoff", 0.1)), chroma=float(params.get("d_chroma", 0.0)),
+        tiling=tiling)
+
     proc_spec = None
-    if diffuse is not None:
+    if diffuse is not None and "spec" in save_set:
       height_for_spec = None
       if generate_height:
         height_for_spec = proc_height if proc_height is not None else norm_alpha
-      proc_spec = process_spec(diffuse, height_for_spec, params)
+      if gloss:
+        # a texel is judged by its unlit color, where there is one, before its metal is darkened
+        proc_spec = compose_specular(proc_diffuse if proc_diffuse is not None else diffuse,
+                                     estimates.get("metal"), estimates.get("rough"),
+                                     height_for_spec, params)
+      else:
+        proc_spec = process_spec(diffuse, height_for_spec, params)
 
     # Write
     actions = []
@@ -1959,7 +2381,66 @@ def cmd_batch(args) -> int:
     if "spec" in save_set and proc_spec is not None:
       actions.append(f"-> {spec_path.name}")
       if not args.dry_run:
-        _save_spec_jpg(spec_path, proc_spec)
+        if gloss:
+          _save_rgba_png(spec_path, proc_spec)
+        else:
+          _save_spec_jpg(spec_path, proc_spec)
+        if replace:
+          _replace_siblings(spec_path)
+
+    if "diffuse" in save_set and (proc_diffuse is not None or (gloss and diffuse is not None)):
+      out_diffuse = parent / (base + "." + getattr(args, "diffuse_format", "png"))
+      # a diffusemap with holes in it (a chain-link fence, a cobweb) keeps them: it stays a PNG, whatever
+      # format was asked for, and its alpha is the original's
+      holes = None
+      with Image.open(diffuse_path) as src:
+        if "A" in src.getbands():
+          alpha = np.array(src.getchannel("A"))
+          if int(alpha.min()) < 255:
+            holes = alpha
+            out_diffuse = parent / (base + ".png")
+      actions.append(f"-> {out_diffuse.name}")
+      if not args.dry_run:
+        out = brighten(proc_diffuse if proc_diffuse is not None else diffuse, gain, glow,
+                       seed=sum(base.encode()))
+        out = darken_metal(out, estimates.get("metal"), params)
+        if abs(gain - 1.0) > 1e-3:
+          actions.append(f"gain {gain:.2f}")
+        if holes is not None:
+          out = np.dstack([out[:, :, :3], holes])
+        if out_diffuse.suffix == ".jpg":
+          # no chroma subsampling: a rust stain's edge stays where it is
+          Image.fromarray(out, mode="RGB").save(out_diffuse, quality=95, subsampling=0, optimize=True)
+        else:
+          _save_rgba_png(out_diffuse, out)
+        if replace:
+          _replace_siblings(out_diffuse)
+
+    if getattr(args, "mat", False) and actions:
+      # the material reads the maps beside it, by its own name, and takes what was chosen for it
+      values = {k: f"{float(params[k]):.2f}" for k in ("roughness", "specularity", "parallax") if k in params}
+      if "specularity_mean" in params and gloss:
+        # a specularity that was chosen by eye on a specularmap without gloss, which reads as 1: the
+        # texture's average gloss gives the same highlight. A material that borrows its specularmap
+        # reads the one on disk, which is this run's if its owner's name sorts before its own
+        mean = None
+        if proc_spec is not None and spec_path.is_file():
+          mean = float(proc_spec[:, :, 3].mean()) / 255.0
+        else:
+          borrowed = _resolve_mat_assets(parent, mat_path.stem).get("specularmap")
+          if borrowed is not None and borrowed.is_file():
+            alpha = Image.open(borrowed).convert("RGBA").getchannel("A")
+            mean = float(np.asarray(alpha).mean()) / 255.0
+        if mean is not None:
+          values["specularity"] = f"{float(params['specularity_mean']) / max(mean, 0.05):.2f}"
+      actions.append(f"-> {mat_path.name}")
+      if not args.dry_run:
+        textures = _textures_root(parent)
+        rel = (parent.relative_to(textures).as_posix() + "/") if textures else ""
+        if "normal" not in save_set:
+          values.pop("roughness", None)  # it scales the slopes of the normalmap, which is kept or borrowed
+        update_mat(mat_path, rel + base, values,
+                   drop=("hardness", "normalmap", "specularmap") if own_maps else ("hardness",))
 
     if actions:
       print(f"  + {base}  {' '.join(actions)}")
@@ -2016,7 +2497,21 @@ def main() -> int:
   group.add_argument("--files", nargs="+",
                      help="Explicit list of files (any of diffuse/norm/spec).")
   batch.add_argument("--save", default="normal,height,spec",
-                     help="Comma-separated list of {normal,height,spec}.")
+                     help="Comma-separated list of {diffuse,normal,height,spec}.")
+  batch.add_argument("--estimates",
+                     help="A folder that mirrors the textures', of a model's estimates: <base>.albedo.png, "
+                          ".metal.png, .rough.png and .normal.png. With them the diffusemap is unlit, and the "
+                          "specularmap is a PNG of reflectance with gloss in its alpha.")
+  batch.add_argument("--originals",
+                     help="A folder that mirrors the textures', of the diffusemaps to read in place of those "
+                          "beside the outputs, so that a pass never reads what an earlier one wrote.")
+  batch.add_argument("--diffuse-format", choices=("png", "jpg"), default="png",
+                     help="The format that a diffusemap is written in: jpg is quality 95 without chroma subsampling.")
+  batch.add_argument("--mat", action="store_true",
+                     help="Write each texture's .mat: the roughness, specularity and parallax chosen for it. A "
+                          "normalmap or specularmap that it borrows from another texture stays borrowed.")
+  batch.add_argument("--replace", action="store_true",
+                     help="Remove a written map's sibling in another format (crate_spec.jpg beside crate_spec.png).")
   batch.add_argument("--filter",
                      help="Only process bases whose name contains this substring.")
   batch.add_argument("--from-diffuse", action="store_true",
