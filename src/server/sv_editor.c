@@ -41,6 +41,17 @@ static struct {
    * the editor removed.
    */
   bool removed[MAX_ENTITIES];
+
+  /**
+   * @brief The comments that the .map begins with, by which TrenchBroom knows its game and format.
+   */
+  char header[MAX_STRING_CHARS];
+
+  /**
+   * @brief The entities of the .map, as `EntityOmitted`, that the level lacks, because TrenchBroom omits
+   * their layer from export. They are saved as they were.
+   */
+  Vector *omitted;
 } module;
 
 /**
@@ -57,6 +68,39 @@ static void Sv_FreeEditorScenario(void) {
 
   memset(module.removed, 0, sizeof(module.removed));
   module.scenario[0] = '\0';
+}
+
+/**
+ * @brief Frees what is kept of the .map to save it with.
+ */
+static void Sv_FreeEditorMap(void) {
+
+  if (module.omitted) {
+    for (size_t i = 0; i < module.omitted->count; i++) {
+      Mem_Free(VectorElement(module.omitted, EntityOmitted, i)->text);
+    }
+    module.omitted = release(module.omitted);
+  }
+
+  Str_Copy(module.header, "// Game: Quetoo\n// Format: Quake3 (Valve)\n", sizeof(module.header));
+}
+
+/**
+ * @brief Keeps the comments that the .map text begins with, up to its first entity's.
+ */
+static void Sv_LoadEditorMapHeader(const char *mapText) {
+
+  const char *end = mapText;
+  while (!Str_CompareN(end, "//", 2) && Str_CompareN(end, "// entity", 9)) {
+    end += strcspn(end, "\n");
+    end += *end == '\n';
+  }
+
+  const size_t len = end - mapText;
+  if (len && len < sizeof(module.header)) {
+    memcpy(module.header, mapText, len);
+    module.header[len] = '\0';
+  }
 }
 
 /**
@@ -324,6 +368,7 @@ void Sv_ConfigureEditorScenario(void) {
 void Sv_LoadEditorMap(const Entity *mapListEntry) {
 
   Sv_FreeEditorScenario();
+  Sv_FreeEditorMap();
 
   // the scenario the level plays; or the one it was to, which does not load, because it is not
   // written yet, which the editor writes, rather than write what is meant for it to the map
@@ -358,6 +403,9 @@ void Sv_LoadEditorMap(const Entity *mapListEntry) {
   }
 
   Entity_ParseBrushes(buffer, Cm_Bsp()->entities, Cm_Bsp()->numEntities);
+
+  module.omitted = Entity_ParseOmitted(buffer);
+  Sv_LoadEditorMapHeader(buffer);
 
   Fs_Free(buffer);
 }
@@ -567,11 +615,25 @@ void Sv_SaveEditorMap_f(void) {
     return;
   }
 
-  Fs_Print(file, "// Game: Quetoo\n");
-  Fs_Print(file, "// Format: Valve220\n");
+  Fs_Print(file, "%s", module.header);
 
   int32_t entityNum = 0;
+  size_t omitted = 0;
   for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
+
+    // the level's own are followed by the editor's, and the omitted that the .map ends with go between
+    while (module.omitted && omitted < module.omitted->count) {
+
+      const EntityOmitted *o = VectorElement(module.omitted, EntityOmitted, omitted);
+      if (o->number > i) {
+        break;
+      }
+
+      Fs_Print(file, "// entity %d\n", entityNum++);
+      Fs_Write(file, o->text, 1, Str_Length(o->text));
+      Fs_Print(file, "\n");
+      omitted++;
+    }
 
     const Entity *def = Sv_EditorEntity(i);
     if (!def) {
@@ -582,6 +644,12 @@ void Sv_SaveEditorMap_f(void) {
     Fs_Print(file, "{\n");
 
     for (const Entity *e = def; e; e = e->next) {
+
+      // the compiler numbers the inline models, and TrenchBroom has no such key
+      if (!Str_Compare(e->key, "model") && *e->string == '*') {
+        continue;
+      }
+
       Fs_Write(file, "\"", 1, 1);
       Fs_Write(file, e->key, 1, strlen(e->key));
       Fs_Write(file, "\" \"", 3, 1);

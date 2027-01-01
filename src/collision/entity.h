@@ -111,6 +111,28 @@ Entity *Entity_FromInfoString(const char *str);
 void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEntities);
 
 /**
+ * @brief An entity that a .map file has and its .bsp lacks, because it is in a TrenchBroom layer that
+ * is omitted from export.
+ */
+typedef struct {
+  /**
+   * @brief The number of the entity of the .bsp that it comes before in the .map.
+   */
+  int32_t number;
+
+  /**
+   * @brief The entity as the .map has it, braces and brushes included. Free with `Mem_Free`.
+   */
+  char *text;
+} EntityOmitted;
+
+/**
+ * @brief Finds the entities that the .map text has and its .bsp lacks.
+ * @return The entities, as `EntityOmitted`, in their order. The caller must release it, and free each text.
+ */
+Vector *Entity_ParseOmitted(const char *mapText);
+
+/**
  * @brief Overlays the entities of an entity string, such as a scenario's, on a list of entities, such
  * as a map's. Each overlay entity, in order:
  *
