@@ -25,6 +25,7 @@ call ROBO "../../ObjectivelyGPU/ObjectivelyGPU.vs15/libs/SDL3-ObjectivelyGPU/lib
 call ROBO "../../ObjectivelyMVC/ObjectivelyMVC.vs15/libs/SDL3_image-3.4.4/lib/x64/" "%quetoo_folder%/bin/" *.dll
 call ROBO "../../ObjectivelyMVC/ObjectivelyMVC.vs15/libs/SDL3_ttf-3.2.2/lib/x64/" "%quetoo_folder%/bin/" *.dll
 
+call ROBO "libs/libjxl-0.13.0/bin/" "%quetoo_folder%/bin/" *.dll
 call ROBO "libs/openal/bin/%build_platform%/" "%quetoo_folder%/bin/" *.dll
 
 GOTO DONE

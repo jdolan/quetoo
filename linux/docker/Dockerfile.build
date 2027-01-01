@@ -52,6 +52,9 @@ RUN git clone --depth 1 --branch release-3.2.2 https://github.com/libsdl-org/SDL
   && cmake --install SDL3_ttf/build \
   && rm -rf SDL3_ttf
 
+COPY deps/build-libjxl.sh /usr/local/bin/build-libjxl.sh
+RUN build-libjxl.sh /usr/local
+
 RUN git clone https://github.com/jdolan/Objectively.git \
   && cd Objectively \
   && autoreconf -i \

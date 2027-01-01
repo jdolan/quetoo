@@ -169,7 +169,7 @@ AC_ARG_WITH(jxl,
 )
 
 if test "x$with_jxl" != "xno"; then
-	PKG_CHECK_MODULES_STATIC([JXL], [libjxl >= 0.7], [], [
+	PKG_CHECK_MODULES_STATIC([JXL], [libjxl >= 0.7 libjxl_threads >= 0.7], [], [
 		AC_MSG_ERROR([Could not find libjxl >= 0.7, which JPEG-XL textures need. Install it, or configure --without-jxl])
 	])
 	AC_DEFINE([HAVE_JXL], [1], [Define to 1 to decode JPEG-XL images with libjxl])
@@ -578,6 +578,7 @@ AC_CONFIG_FILES([
 	product.mk
 	apple/Info.plist
 	deps/Makefile
+	licenses/Makefile
 	deps/discord-rpc/Makefile
 	deps/discord-rpc/include/Makefile
 	deps/discord-rpc/src/Makefile

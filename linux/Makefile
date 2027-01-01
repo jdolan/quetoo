@@ -146,6 +146,7 @@ $(APPDIR_SERVER): $(STAGING) $(LINUXDEPLOY)
 	cd $(STAGING)/lib/quetoo && for game in */game.so; do \
 		install -D $$game $(abspath $(APPDIR_SERVER))/usr/lib/quetoo/$$game; \
 	done
+	cp -a $(STAGING)/lib/quetoo/licenses $(APPDIR_SERVER)/usr/lib/quetoo/
 
 	ARCH=$(ARCH) LINUXDEPLOY_DISABLE_STRIP=1 $(LINUXDEPLOY) --appimage-extract-and-run \
 		--appdir $(APPDIR_SERVER) \

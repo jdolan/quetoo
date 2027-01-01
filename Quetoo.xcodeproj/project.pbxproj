@@ -11561,6 +11561,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11572,6 +11574,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11583,6 +11587,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11598,6 +11604,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11613,6 +11621,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11628,6 +11638,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11643,6 +11655,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11658,6 +11672,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11673,6 +11689,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11689,6 +11707,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11705,6 +11725,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11720,6 +11742,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11735,6 +11759,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11750,6 +11776,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11765,6 +11793,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11780,6 +11810,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11800,6 +11832,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11820,6 +11854,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11835,6 +11871,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11851,6 +11889,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11877,6 +11917,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11904,6 +11946,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11931,6 +11975,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11959,6 +12005,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11977,6 +12025,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -11988,6 +12038,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12255,6 +12307,8 @@
 					"-lncurses",
 					"-lopenal",
 					"-lopus",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 					"-lsndfile",
 				);
@@ -12270,6 +12324,8 @@
 					"-lncurses",
 					"-lopenal",
 					"-lopus",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 					"-lsndfile",
 				);
@@ -12431,6 +12487,8 @@
 				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				OTHER_LDFLAGS = (
 					"-lncurses",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12443,6 +12501,8 @@
 				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				OTHER_LDFLAGS = (
 					"-lncurses",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12504,6 +12564,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12515,6 +12577,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12526,6 +12590,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12537,6 +12603,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12548,6 +12616,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12559,6 +12629,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12570,6 +12642,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12581,6 +12655,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12592,6 +12668,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12603,6 +12681,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12614,6 +12694,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12625,6 +12707,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12654,6 +12738,8 @@
 			buildSettings = {
 				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				OTHER_LDFLAGS = (
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 					"-lxml2",
 					"-lz",
@@ -12667,6 +12753,8 @@
 			buildSettings = {
 				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				OTHER_LDFLAGS = (
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 					"-lxml2",
 					"-lz",
@@ -12886,6 +12974,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12897,6 +12987,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12908,6 +13000,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12919,6 +13013,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12930,6 +13026,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -12941,6 +13039,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13148,6 +13248,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13159,6 +13261,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13306,6 +13410,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13317,6 +13423,8 @@
 			buildSettings = {
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13334,6 +13442,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -13357,6 +13467,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"-lcheck",
+					"-ljxl",
+					"-ljxl_threads",
 					"-lphysfs",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
