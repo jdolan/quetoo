@@ -23,10 +23,10 @@ import terracefu
 
 HOUSE = londonfu.HOUSE
 DEPTH = londonfu.DEPTH
-HOUSES = (2, 6)
+HOUSES = (1, 6)
 STOREYS = (2, 3)
 ROOFS = ("tile", "slate")
-VARIANTS = 3
+VARIANTS = 1
 COUNT = (HOUSES[1] - HOUSES[0] + 1) * len(STOREYS) * len(ROOFS) * VARIANTS
 
 

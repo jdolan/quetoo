@@ -36,7 +36,7 @@ SPAN = 56.0  # the metres that its width, and height, cover
 # and the gable ends
 BANDS = (("front3", 10.0), ("front2", 7.2), ("rear", 10.0), ("tile", 6.5), ("slate", 6.5), ("gable", 15.8))
 PLINTH = 1.0  # the stone below a wall's ground floor, which the slope of the ground shows more of or less
-SKIRT = 4.0  # how far below a design's ground floor its walls go, of which the PLINTH is the stone of the texture and the rest is stretched
+SKIRT = 14.0  # how far below a design's ground floor its walls go, of which the PLINTH is the stone of the texture and the rest is stretched
 STOREYS = {3: 9.0, 2: 6.2}  # a house's wall, up to its eaves, by its storeys
 PITCH = math.radians(38)
 DEPTH = (8.0, 10.0)  # no deeper than its roof's band covers
@@ -542,9 +542,9 @@ def lay(grid, segments, ground, rng, stood=None, designs=None):
     depth, long = wish
     if designs is not None:
       import terraced
-      return [(h * terraced.HOUSE, terraced.DEPTH, None)
-              for h in dict.fromkeys(min(max(round(v / terraced.HOUSE), terraced.HOUSES[0]), terraced.HOUSES[1])
-                                     for v in (long, long * 0.6, SHORTEST))]
+      # every whole number of houses from the wish's down to one, the best first: a length that fits none is no gap
+      most = min(max(round(long / terraced.HOUSE), terraced.HOUSES[0]), terraced.HOUSES[1])
+      return [(h * terraced.HOUSE, terraced.DEPTH, None) for h in range(most, terraced.HOUSES[0] - 1, -1)]
     return [(max(SHORTEST, v), depth, None) for v in (long, long * 0.6, SHORTEST)]
 
   def gap():  # mostly wall to wall, at times a way through to the yards
@@ -559,8 +559,6 @@ def lay(grid, segments, ground, rng, stood=None, designs=None):
     low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
     under = [ground.at(*c) for c in corners]
     under = [hit[0] for hit in under if hit]
-    if designs is not None and under and max(under) - low > SKIRT - PLINTH - 0.2:
-      continue  # on ground too steep for a design's skirt to reach
     if low is not None and under:
       storeys = 3 if rng.random() < 0.4 else 2
       middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
@@ -571,7 +569,7 @@ def lay(grid, segments, ground, rng, stood=None, designs=None):
                              max(under) + STOREYS[storeys], faces, offset, drawn=designs is None))
       if designs is not None:
         import terraced
-        designs.append((middle[0], middle[1], max(under), along, away, terraced.design(round(long / terraced.HOUSE), storeys, roof, rng.randrange(terraced.VARIANTS))))
+        designs.append((middle[0] + along[0] * long / 2, middle[1] + along[1] * long / 2, max(under), along, away, terraced.design(round(long / terraced.HOUSE), storeys, roof, rng.randrange(terraced.VARIANTS))))
       grid.take(start, along, away, long, depth)
       if stood is not None:
         stood.append((start, along, away, long, depth))
