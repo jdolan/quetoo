@@ -382,7 +382,8 @@ static void G_Duel_Run(void) {
   } else {
     G_MulticastSound(&(const GamePlaySound) {
       .index = gameMedia.sounds.countdown[(module.startTime - gameLevel.time) / 1000],
-    }, MULTICAST_PHS_R);
+      .flags = SOUND_RELATIVE,
+    }, MULTICAST_ALL_R);
   }
 }
 
