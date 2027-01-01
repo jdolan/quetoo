@@ -1775,7 +1775,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
     if "meadows" in preset:
-      country.meadows(colour, heights, rivers, size, z_range, preset, seed, win)
+      country.meadows(colour, heights, rivers, size, z_range, preset, seed, win, measures)
     if "shingle" in preset:
       bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
       paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0, win)), preset["shingle"])

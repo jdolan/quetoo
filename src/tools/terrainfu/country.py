@@ -808,13 +808,13 @@ def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=N
   return under
 
 
-def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None):
+def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None, measures=None):
   """Paints the valley floors as unbroken meadow, the old courses of their rivers darker curving bands in it."""
   from .window import Window
   settings = preset["meadows"]
   win = win if win is not None else Window(colour.shape[0])
   pixels = win.pixels
-  under = flood(colour, heights, rivers, size, z_range, {"flood": settings}, seed + 1, win)
+  under = flood(colour, heights, rivers, size, z_range, {"flood": settings}, seed + 1, win, measures)
   if not under.any():
     return
   half = pixels // 2
