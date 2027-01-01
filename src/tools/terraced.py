@@ -137,10 +137,11 @@ def share(directory):
   data = data[:data.index("/models/")]
   shared = os.path.join(data, "models", SHARED)
   os.makedirs(shared, exist_ok=True)
-  for name in ("terraces.jpg", "terraces_norm.jpg", "terraces-winter.jpg", "terraces-winter_norm.jpg"):
+  for name in ("terraces.jpg", "terraces_norm.jpg", "terraces_spec.png", "terraces-winter.jpg", "terraces-winter_norm.jpg",
+               "terraces-winter_spec.png"):
     shutil.copyfile(os.path.join(data, "textures", terracefu.TEXTURE.rsplit("/", 1)[0], name), os.path.join(shared, name))
   with open(os.path.join(shared, "terraces.mat"), "w") as f:
-    f.write(f"{{\n\tdiffusemap {SHARED}/terraces\n\troughness 1.3\n\tspecularity 0.15\n}}\n")
+    f.write(f"{{\n\tdiffusemap {SHARED}/terraces\n\troughness 1.3\n\tspecularity {terracefu.SPECULARITY:g}\n}}\n")
 
 
 def write_designs(directory, seed=1916):

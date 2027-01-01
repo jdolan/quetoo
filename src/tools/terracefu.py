@@ -60,7 +60,12 @@ TREE_PIXELS = 4096  # the trees' mask's width and height, over the ground's exte
 SQUARE_MODEL = re.compile(r"m?\d+_m?\d+\.obj")  # a square's model, named by its column and row
 # the terraces' colours' saturation, and their contrast about the texture's mean, over how the fronts and roofs are
 # drawn (Jay's choice)
-RICHNESS = (1.55, 1.2)
+RICHNESS = (1.3, 1.15)
+# what the atlas's specular maps hold: the reflectance of stone, clay, slate, plaster and paint alike, 0.04 linear as 8 bits, and a
+# gloss to each surface, which the material's SPECULARITY turns into the sharpness of its highlight
+REFLECTANCE = 56
+SPECULARITY = 2.0
+GLOSS = {"wall": 0.12, "tile": 0.15, "slate": 0.3, "frame": 0.35, "glass": 0.9, "cobbles": 0.1}
 
 
 class TerraceError(ValueError):
@@ -348,7 +353,7 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
 
   paint_cobbles(os.path.join(directory, "cobbles.jpg"), seed)
   with open(os.path.join(directory, "cobbles.mat"), "w") as f:
-    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\tspecularity 0.3\n}}\n")
+    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\tspecularity {SPECULARITY:g}\n}}\n")
   return entities
 
 
@@ -684,7 +689,7 @@ WALLS = ((214, 198, 165), (196, 160, 108), (190, 172, 156), (168, 160, 146), (15
          (222, 212, 188), (160, 148, 128))
 # a roof's tones, from house to house, before RICHNESS turns them up: (colour, weight). Tiles are fired clay, paler and rosier in
 # the west of Lorraine and redder in the east; slates are blue grey, or darker, or weathered
-TILES = (((156, 108, 94), 0.12), ((170, 106, 60), 0.30), ((140, 80, 60), 0.10), ((116, 82, 60), 0.30), ((108, 98, 86), 0.18))
+TILES = (((150, 108, 92), 0.12), ((158, 104, 66), 0.30), ((138, 82, 62), 0.10), ((116, 84, 64), 0.30), ((108, 98, 86), 0.18))
 SLATES = (((82, 88, 100), 0.45), ((60, 66, 78), 0.30), ((110, 114, 120), 0.25))
 SHUTTERS = ((92, 112, 92), (120, 124, 128), (110, 80, 60), (86, 100, 126), (150, 150, 138))
 
@@ -697,6 +702,18 @@ def richer(colour, saturation: float, contrast: float):
   mean = colour.reshape(-1, 3).mean(axis=0)
   light = (colour * np.array((0.299, 0.587, 0.114), np.float32)).sum(axis=2, keepdims=True)
   return (mean + (light + (colour - light) * saturation - mean) * contrast).astype(np.float32)
+
+
+def write_specular(path, gloss, white=None):
+  """Writes the specular maps beside the texture at `path`, as `_spec.png` and `-winter_spec.png`: the reflectance in their red, green
+  and blue, alike everywhere, and the gloss in their alpha, which snow takes from winter's."""
+  import numpy as np
+  from PIL import Image
+  stem = os.path.splitext(path)[0]
+  colour = np.full(gloss.shape, REFLECTANCE, np.uint8)
+  for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 if white is None else 1.0 - white)):
+    alpha = np.round(np.clip(gloss * share, 0, 1) * 255).astype(np.uint8)
+    Image.merge("RGBA", tuple(Image.fromarray(x) for x in (colour, colour, colour, alpha))).save(name, optimize=True)
 
 
 def paint(path: str, seed: int = 1916):
@@ -713,7 +730,9 @@ def paint(path: str, seed: int = 1916):
 
   fine, broad, patchy = (tiling_noise(noise_rng, PIXELS, scale) for scale in (3, 90, 24))
 
-  def rect(left, top, width, tall, value=None, lift=None):
+  gloss = np.full((PIXELS, PIXELS), GLOSS["wall"], np.float32)
+
+  def rect(left, top, width, tall, value=None, lift=None, shine=None):
     """A rectangle in metres from the texture's top left, wrapping round in its width."""
     r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
     c0, c1 = int(round(left * k)), int(round((left + width) * k))
@@ -725,6 +744,8 @@ def paint(path: str, seed: int = 1916):
           colour[r0:r1, a:b] = value
         if lift is not None:
           height[r0:r1, a:b] = lift
+        if shine is not None:
+          gloss[r0:r1, a:b] = shine
 
   def shade(left, top, width, tall, factor):
     r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
@@ -736,10 +757,10 @@ def paint(path: str, seed: int = 1916):
     rect(x - 0.12, y - 0.14, w + 0.24, h + 0.22, stone, 0.04)
     for row in range(8):
       tone = 34 + 26 * row / 7 + rng.uniform(-4, 4)
-      rect(x, y + row * h / 8, w, h / 8 + 0.01, (tone * 0.85, tone * 0.98, tone * 1.18), -0.13)
+      rect(x, y + row * h / 8, w, h / 8 + 0.01, (tone * 0.85, tone * 0.98, tone * 1.18), -0.13, GLOSS["glass"])
     for part in ((x + w / 2 - 0.035, y, 0.07, h), (x, y + h * 0.3, w, 0.06), (x, y, w, 0.06), (x, y + h - 0.06, w, 0.06),
                  (x, y, 0.06, h), (x + w - 0.06, y, 0.06, h)):
-      rect(*part, (212, 208, 198), -0.08)
+      rect(*part, (212, 208, 198), -0.08, GLOSS["frame"])
     rect(x - 0.2, y - 0.34, w + 0.4, 0.2, (190, 180, 160), 0.09)
     rect(x + w / 2 - 0.09, y - 0.36, 0.18, 0.24, (204, 196, 178), 0.12)
     shade(x - 0.14, y - 0.14, w + 0.28, 0.09, 0.78)
@@ -864,9 +885,11 @@ def paint(path: str, seed: int = 1916):
       shade(j + 0.38, top, 0.04, 0.24, 0.55)
     shade(0, top + 0.24, SPAN, 0.08, 0.6)
     r0, r1 = int(top * k), int((top + rows) * k)
+    gloss[r0:r1] = GLOSS[name]
     snow[r0:r1] = 0.86
-    colour[r0:r1] *= (1 + 0.14 * broad[r0:r1] + 0.07 * patchy[r0:r1])[..., None]
-    moss = np.clip((patchy[r0:r1] + 0.6 * fine[r0:r1] - 1.0) * 0.9, 0, 0.7)[..., None]
+    # the large-scale mottle of a roof is a third of what it was: it ran over the party walls as camouflage from the air
+    colour[r0:r1] *= (1 + 0.047 * broad[r0:r1] + 0.023 * patchy[r0:r1])[..., None]
+    moss = np.clip((0.33 * patchy[r0:r1] + 0.6 * fine[r0:r1] - 0.6) * 0.9, 0, 0.7)[..., None]
     colour[r0:r1] += (np.array((104, 108, 66), np.float32) - colour[r0:r1]) * moss
 
   front("front3", 3, False)
@@ -892,7 +915,9 @@ def paint(path: str, seed: int = 1916):
   height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
   height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
 
-  write_texture(path, colour, height, snow * (1 + 0.1 * broad), k)
+  snow = snow * (1 + 0.1 * broad)
+  write_texture(path, colour, height, snow, k)
+  write_specular(path, gloss, np.clip(snow, 0, 0.96))
 
 
 def paint_cobbles(path: str, seed: int = 1916):
@@ -948,6 +973,7 @@ def paint_cobbles(path: str, seed: int = 1916):
   white = np.clip(lying, 0, 0.94)[..., None]
   save_picture(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
   save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), k) * 255, f"{stem}-winter_norm{extension}")
+  write_specular(path, np.full(height.shape, GLOSS["cobbles"], np.float32), white[..., 0])
 
 
 def parse_args(argv=None):
