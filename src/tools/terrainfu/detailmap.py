@@ -35,6 +35,29 @@ def at_pixels(a, pixels: int):
   return a[index][:, index]
 
 
+CARRIAGE = 7.0  # a street's cobbled width, as `terracefu` has it
+
+
+def carriageway(edge, texel: float):
+  """The street's cobbled carriageway, as `CARRIAGE` wide about the road's middle, in the red's encoding: the signed distance to its edge, 128 at the edge, a
+  quarter of a unit a step and more inside, and 0 far outside. The painter's streets in a village are as wide as the land they pave, 20 units or so, with a
+  verge and a pavement beside the carriageway, which stays as the ground painted it. The middle is the road's medial axis, less its short spurs to the corners
+  (kept only where the road is as deep as half of its local depth), and the carriageway is the road within half of `CARRIAGE` of it; at a junction the
+  carriageways meet."""
+  from scipy.ndimage import distance_transform_edt, maximum_filter
+  from skimage.morphology import medial_axis
+  depth = np.maximum(-edge, 0.0)
+  axis = medial_axis(depth > 0.0) & (depth >= 0.5 * maximum_filter(depth, size=int(np.ceil(16.0 / texel)) | 1))
+  if axis.any():
+    away = distance_transform_edt(~axis) * texel
+  else:
+    away = np.full(edge.shape, 1e3, dtype=np.float32)
+  inner = np.maximum(away - CARRIAGE / 2.0, edge)
+  out = np.clip(np.round(ZERO - inner / STEP), 0, 254).astype(np.uint8)
+  out[np.abs(inner) >= 32.0] = np.where(inner[np.abs(inner) >= 32.0] < 0.0, 254, 0).astype(np.uint8)
+  return out
+
+
 def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=None, built=None):
   """The detail map's four channels as an array of bytes, `pixels` square. `road_edge` is the painter's signed distance to the road's edge, in units, over the
   whole ground (negative within a road), or None for a map without roads. `road_width` is not used: the half width is
@@ -76,8 +99,7 @@ def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=No
     # with the street's own signed distance in red (0 where there is no street near), for its edge
     street = np.zeros(built.shape, np.uint8)
     if road_edge is not None:
-      street = np.clip(np.round(ZERO - edge / STEP), 0, 254).astype(np.uint8)
-      street[np.abs(edge) >= 32.0] = np.where(edge[np.abs(edge) >= 32.0] < 0.0, 254, 0).astype(np.uint8)
+      street = carriageway(edge, texel)
     out[built, 0] = street[built]
     out[built, 2] = 255
     if road_edge is None:
