@@ -2386,6 +2386,15 @@ def cmd_batch(args) -> int:
 
     if "diffuse" in save_set and (proc_diffuse is not None or (gloss and diffuse is not None)):
       out_diffuse = parent / (base + "." + getattr(args, "diffuse_format", "png"))
+      # a diffusemap with holes in it (a chain-link fence, a cobweb) keeps them: it stays a PNG, whatever
+      # format was asked for, and its alpha is the original's
+      holes = None
+      with Image.open(diffuse_path) as src:
+        if "A" in src.getbands():
+          alpha = np.array(src.getchannel("A"))
+          if int(alpha.min()) < 255:
+            holes = alpha
+            out_diffuse = parent / (base + ".png")
       actions.append(f"-> {out_diffuse.name}")
       if not args.dry_run:
         out = brighten(proc_diffuse if proc_diffuse is not None else diffuse, gain, glow,
@@ -2393,6 +2402,8 @@ def cmd_batch(args) -> int:
         out = darken_metal(out, estimates.get("metal"), params)
         if abs(gain - 1.0) > 1e-3:
           actions.append(f"gain {gain:.2f}")
+        if holes is not None:
+          out = np.dstack([out[:, :, :3], holes])
         if out_diffuse.suffix == ".jpg":
           # no chroma subsampling: a rust stain's edge stays where it is
           Image.fromarray(out, mode="RGB").save(out_diffuse, quality=95, subsampling=0, optimize=True)
