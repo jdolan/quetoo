@@ -27,7 +27,11 @@ try {
   if (Test-Path $target) { exit 0 }
 
   Invoke-WebRequest -UseBasicParsing -OutFile $zip -Uri "https://github.com/libjxl/libjxl/releases/download/v$Version/jxl-x64-windows.zip"
-  if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $Hash) { throw "jxl-x64-windows.zip is not the release that is expected" }
+  # by .NET, and not Get-FileHash, which Windows PowerShell does not find when PowerShell 7 started the build: it
+  # inherits the other's PSModulePath
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $actual = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($zip))) -replace "-", ""
+  if ($actual -ne $Hash) { throw "jxl-x64-windows.zip is not the release that is expected" }
 
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
   New-Item -ItemType Directory -Force $work | Out-Null
