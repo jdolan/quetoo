@@ -32,6 +32,12 @@
 #define MAX_JXL_SIZE 16384
 
 /**
+ * @brief The first and the largest size, in bytes, of the buffer for a JPEG that a JPEG-XL image was repacked from.
+ */
+#define MIN_JXL_JPEG_BUFFER (1 << 20)
+#define MAX_JXL_JPEG_BUFFER (1 << 28)
+
+/**
  * @brief The fewest parts of an image, each of 256 pixels square, that are worth starting threads for.
  */
 #define MIN_JXL_THREADED_PARTS 16
@@ -65,7 +71,32 @@ static JxlParallelRetCode Img_RunJXL(void *opaque, void *decoder, JxlParallelRun
 }
 
 /**
- * @brief Decodes a JPEG-XL image, the first frame if it is animated, to `SDL_PIXELFORMAT_RGBA32`.
+ * @brief Gives the decoder a buffer for the JPEG that the image was repacked from, or a larger one.
+ * @return True if it has one, or false if the JPEG is larger than any may be.
+ */
+static bool Img_GrowJXLBuffer(JxlDecoder *decoder, uint8_t **jpeg, size_t *size) {
+
+  const size_t written = *jpeg ? *size - JxlDecoderReleaseJPEGBuffer(decoder) : 0;
+
+  *size = *jpeg ? *size * 2 : MIN_JXL_JPEG_BUFFER;
+  if (*size > MAX_JXL_JPEG_BUFFER) {
+    return SDL_SetError("JPEG exceeds %d bytes", MAX_JXL_JPEG_BUFFER);
+  }
+
+  uint8_t *buffer = SDL_realloc(*jpeg, *size);
+  if (!buffer) {
+    return false;
+  }
+
+  *jpeg = buffer;
+  return JxlDecoderSetJPEGBuffer(decoder, buffer + written, *size - written) == JXL_DEC_SUCCESS;
+}
+
+/**
+ * @brief Decodes a JPEG-XL image, the first frame if it is animated.
+ * @details One that was repacked from a JPEG is turned back into that JPEG, which is decoded as any other is, so that
+ * the image is the same, pixel for pixel. libjxl's own pixels of a JPEG are not: it enlarges the colors of one that holds
+ * them at half the size in another way, and a normalmap of that kind came out as much as 78 of 255 different.
  * @return The surface, or NULL, with the error that `SDL_GetError` gives.
  */
 static SDL_Surface *Img_DecodeJXL(const void *data, size_t len) {
@@ -85,31 +116,39 @@ static SDL_Surface *Img_DecodeJXL(const void *data, size_t len) {
   void *threads = NULL;
   JxlDecoderSetParallelRunner(decoder, Img_RunJXL, &threads);
 
-  JxlDecoderSubscribeEvents(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_FULL_IMAGE);
+  JxlDecoderSubscribeEvents(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_JPEG_RECONSTRUCTION | JXL_DEC_FULL_IMAGE);
   JxlDecoderSetUnpremultiplyAlpha(decoder, JXL_TRUE);
   JxlDecoderSetInput(decoder, data, len);
   JxlDecoderCloseInput(decoder);
 
   SDL_Surface *surf = NULL;
+  JxlBasicInfo info = { 0 };
+  uint8_t *jpeg = NULL;
+  size_t jpegSize = 0;
   JxlDecoderStatus status;
 
   while ((status = JxlDecoderProcessInput(decoder)) != JXL_DEC_FULL_IMAGE) {
 
     if (status == JXL_DEC_BASIC_INFO) {
 
-      JxlBasicInfo info;
       JxlDecoderGetBasicInfo(decoder, &info);
 
       if (info.xsize > MAX_JXL_SIZE || info.ysize > MAX_JXL_SIZE) {
         SDL_SetError("%ux%u exceeds %d pixels a side", info.xsize, info.ysize, MAX_JXL_SIZE);
         break;
       }
+    } else if (status == JXL_DEC_JPEG_RECONSTRUCTION || status == JXL_DEC_JPEG_NEED_MORE_OUTPUT) {
 
-      // SDL pads no row of 4 byte pixels, so the surface's pitch is also libjxl's
-      if (!(surf = SDL_CreateSurface(info.xsize, info.ysize, SDL_PIXELFORMAT_RGBA32))) {
+      if (!Img_GrowJXLBuffer(decoder, &jpeg, &jpegSize)) {
         break;
       }
     } else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER) {
+
+      // SDL pads no row of 4 byte pixels, so the surface's pitch is also libjxl's
+      SDL_DestroySurface(surf);
+      if (!(surf = SDL_CreateSurface(info.xsize, info.ysize, SDL_PIXELFORMAT_RGBA32))) {
+        break;
+      }
 
       if (JxlDecoderSetImageOutBuffer(decoder, &format, surf->pixels, (size_t) surf->pitch * surf->h) != JXL_DEC_SUCCESS) {
         SDL_SetError("Unexpected size");
@@ -124,7 +163,13 @@ static SDL_Surface *Img_DecodeJXL(const void *data, size_t len) {
   if (status != JXL_DEC_FULL_IMAGE) {
     SDL_DestroySurface(surf);
     surf = NULL;
+  } else if (jpeg) {
+    const size_t size = jpegSize - JxlDecoderReleaseJPEGBuffer(decoder);
+    SDL_DestroySurface(surf);
+    surf = IMG_LoadTyped_IO(SDL_IOFromConstMem(jpeg, size), true, "JPG");
   }
+
+  SDL_free(jpeg);
 
   JxlDecoderDestroy(decoder);
 
