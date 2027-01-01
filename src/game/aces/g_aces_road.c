@@ -26,7 +26,7 @@
 /**
  * @file
  * @brief The corners that vehicles, trains and vessels drive between: a level's `path_corner`s, of the map's own
- * `scenarios/<map>/_roads.ent` and `_rails.ent`, which the maps tool writes, and of its scenario's, which an author
+ * `scenarios/<map>/_roads.ent`, `_rails.ent` and `_rivers.ent`, which the maps tool writes, and of its scenario's, which an author
  * places by hand. They are read into one table, and never spawned: a road net is thousands of them, and none is an
  * entity.
  */
@@ -174,10 +174,11 @@ void G_LoadRoads(void) {
 
   G_LoadRoads_load(va("scenarios/%s/_roads.ent", gameLevel.name));
   G_LoadRoads_load(va("scenarios/%s/_rails.ent", gameLevel.name));
+  G_LoadRoads_load(va("scenarios/%s/_rivers.ent", gameLevel.name));
 }
 
 /*QUAKED path_corner (.3 .7 .3) (-8 -8 -8) (8 8 8)
- Aces: a corner of a route that a vehicle drives: a point on the middle of a road, a railway or a river, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent and _rails.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`, and a vehicle drives the chain either way: it drives to the corner that its own `target` names, and on along the chain, from each corner to the one that it leads to, the one that targets it, or at a junction either of the others. The corners that share a targetname are one place, as the roads that start at a junction do; they should be at the same origin. A road is one chain, and a vehicle drives on its right, a quarter of the width that the corners name for the road, two and a half metres where they name none, from the corners, and comes about, at the front and where a road ends, on its own.
+ Aces: a corner of a route that a vehicle drives: a point on the middle of a road, a railway or a river, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, _rails.ent and _rivers.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`, and a vehicle drives the chain either way: it drives to the corner that its own `target` names, and on along the chain, from each corner to the one that it leads to, the one that targets it, or at a junction either of the others. The corners that share a targetname are one place, as the roads that start at a junction do; they should be at the same origin. A road is one chain, and a vehicle drives on its right, a quarter of the width that the corners name for the road, two and a half metres where they name none, from the corners, and comes about, at the front and where a road ends, on its own.
  -------- KEYS --------
  targetname : Its name, which the corner before it, and a vehicle's `target`, chain to it. Up to 31 characters. The corners that share one are one place, a junction.
  target : The targetname of the corner that it leads to, which leads back to it; unset, the chain ends here, or is only led to.
