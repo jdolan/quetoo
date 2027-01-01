@@ -223,6 +223,12 @@ static void willDraw(AssetView *assetView) {
 
   ViewerViewController *this = assetView->delegate.self;
 
+  // it was left open over the menus as a game began; not now, while the viewer is drawn
+  if (*cgi.state != CL_DISCONNECTED) {
+    cgi.Cbuf("viewMaterial exit\n");
+    return;
+  }
+
   if (this->list == NULL || this->frames++ < VIEWER_BATCH_FRAMES) {
     return;
   }
