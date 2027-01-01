@@ -1822,15 +1822,16 @@ jxlfu.py target/default/textures/quake ~/jxl/textures/quake
 ```
 
 - A JPEG, whatever it holds, is repacked, and can be turned back into the same file, byte for byte. Each is, to check.
+  The game turns it back as well, and decodes that, so the image is the same, pixel for pixel.
 - A normalmap, a heightmap, a tintmap and a detail map come back pixel for pixel, height and all. Each is decoded and
   compared as it is made, and no option makes one lossy. They are known by suffix, and by the `.mat` files beneath the
   directory or beneath `--materials DIR`.
 - A diffusemap or a specularmap loses about as much color as the BC7 that the game draws it from. Its alpha is exact.
 - The directory converted is not changed. Keep it: it holds the masters. The engine loads a `.png`, a `.jpg` or a `.tga`
   before a `.jxl` of the same name, so the `.jxl` files must go where the others are not.
-- Convert the textures of materials alone. The game saves those as BC7 when they first load, and reads no more than that
+- Only the textures of materials are converted, in `textures`, `models` and `players`. The game saves those as BC7 when they first load, and reads no more than that
   afterwards. It saves no sprite, sky, decal or picture, so one of those costs its decoding at every load, and a JPEG-XL
-  takes longer than a PNG or a JPEG.
+  takes longer than a PNG or a JPEG. `--all` converts them too.
 - `--dry-run` makes each file, to check and measure it, and keeps none.
 - It lists the maps to package again. A map's manifest names its textures with their extensions, and a client asks its
   server at every load for one that it does not have. `check_manifests.py GAME [BASE ...]` names each map whose manifest

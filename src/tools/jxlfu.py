@@ -3,12 +3,16 @@
 jxlfu.py - convert a directory of textures to JPEG-XL
 
 Usage:
-    jxlfu.py [--dry-run] SOURCE OUTPUT
+    jxlfu.py [--dry-run] [--all] SOURCE OUTPUT
 
 for example `jxlfu.py target/default/textures/quake ~/jxl/textures/quake`. Each .png, .jpg and .tga beneath SOURCE is
 written to the same path beneath OUTPUT, as a .jxl. Nothing in SOURCE is changed: keep it, as the masters. The engine
 takes a .png, a .jpg or a .tga of the same name before a .jxl, so OUTPUT must be another directory. With --dry-run
 nothing is kept, and the sizes are those that the files would have.
+
+Only the textures of materials are converted, which are those in a game's textures, models and players. The game saves
+them as BC7 when they first load. It saves no sprite, sky, decal or picture, so one of those is decoded at every load,
+which takes longer from a JPEG-XL: they are left out, unless --all is given.
 
 What a texture holds says how it is kept:
 
@@ -44,6 +48,8 @@ EFFORT, FASTER = 5, 2  # of cjxl, for data: the slower settings save up to twice
 KINDS = {"norm": "normalmaps", "height": "heightmaps", "tint": "tintmaps", "spec": "specularmaps"}
 DATA = ("normalmaps", "heightmaps", "tintmaps", "detail maps")
 NAMES_DATA = re.compile(r"^\s*(normalmap|heightmap|tintmap|detail)\s+\"?([^\s\"]+)", re.MULTILINE)
+MATERIALS = ("textures", "models", "players")
+PICTURES = ("sprites", "sky", "decals", "pics", "icons", "ui", "mapshots", "charts")
 EXTENSIONS = (".png", ".jpg", ".tga")  # in the order that the engine tries them
 
 
@@ -67,6 +73,11 @@ def kind_of(path, names):
   stem = path.stem.lower()
   _, _, suffix = stem.rpartition("_")
   return KINDS.get(suffix) or names.get(stem, "diffusemaps")
+
+
+def is_material(path):
+  """Whether the texture is a material's, by the first directory of a game's that `path`, from the game's directory, is in."""
+  return next((part in MATERIALS for part in path.parts[:-1] if part in MATERIALS + PICTURES), True)
 
 
 def pixels(path):
@@ -119,8 +130,9 @@ def convert(source, output, kind, dry_run=False):
     return size
 
 
-def convert_directory(source, output, materials=(), dry_run=False):
-  """Converts every texture beneath `source`. Returns each file, with its kind and the size of its JPEG-XL."""
+def convert_directory(source, output, materials=(), dry_run=False, game=None, everything=False):
+  """Converts the materials' textures beneath `source`, or with `everything` the pictures as well. `game` is the game directory
+  that holds it. Returns each file, with its kind and the size of its JPEG-XL."""
   source, output = Path(source), Path(output)
   if output.resolve() == source.resolve():
     raise JxlError("OUTPUT must be another directory than SOURCE: the engine would go on loading the files there")
@@ -128,6 +140,14 @@ def convert_directory(source, output, materials=(), dry_run=False):
   names = named_data([source, *materials])
   textures = sorted((p for p in source.rglob("*") if p.suffix.lower() in EXTENSIONS),
                     key=lambda p: (EXTENSIONS.index(p.suffix.lower()), p))
+  if not everything:
+    root = Path(game).resolve() if game else None
+    inside = root is not None and source.resolve().is_relative_to(root)
+    base = source.resolve().relative_to(root) if inside else Path(source.resolve().name)
+    pictures = {p for p in textures if not is_material(base / p.relative_to(source))}
+    textures = [p for p in textures if p not in pictures]
+    if pictures:
+      print(f"Left out {len(pictures)} sprites, skies, decals and pictures, which are decoded at every load: see --all", file=sys.stderr)
   files, seen = [], {}
   for path in textures:
     made = (output / path.relative_to(source)).with_suffix(".jxl")
@@ -160,6 +180,7 @@ def main():
   parser.add_argument("source", help="the directory of textures, which is not changed")
   parser.add_argument("output", help="the directory for the .jxl files, made if need be")
   parser.add_argument("--dry-run", action="store_true", help="make each file to check and to measure it, and keep none")
+  parser.add_argument("--all", action="store_true", help="convert sprites, skies, decals and pictures as well, which then take longer at every load")
   parser.add_argument("--materials", action="append", default=[], metavar="DIR", help="more .mat files that say which textures are data")
   parser.add_argument("--game", metavar="DIR", help="the game directory whose maps to look through, instead of the one that holds SOURCE")
   args = parser.parse_args()
@@ -168,8 +189,9 @@ def main():
     if not shutil.which(tool):
       sys.exit(f"jxlfu: no {tool}: install Homebrew's jpeg-xl, or your distribution's libjxl-tools")
 
+  game = args.game or find_game(args.source)
   try:
-    files = convert_directory(args.source, args.output, args.materials, args.dry_run)
+    files = convert_directory(args.source, args.output, args.materials, args.dry_run, game, args.all)
   except (JxlError, OSError) as error:
     sys.exit(f"jxlfu: {error}")
 
@@ -182,7 +204,6 @@ def main():
           "each pixel compared, and the same" if kind in DATA else f"color at distance {DISTANCE}, and alpha exact"
         print(f"{len(some):5} {kind}, {'JPEG' if jpeg else 'PNG or TGA'}: {before:.1f} MB to {after:.1f} MB ({kept})")
 
-  game = args.game or find_game(args.source)
   if game:
     for name, count in maps_to_package(game, [f[0] for f in files]).items():
       print(f"Package {name} again: it names {count} of these")

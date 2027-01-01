@@ -84,6 +84,21 @@ class JxlfuTest(unittest.TestCase):
     self.assertEqual(dry, jxlfu.convert_directory(self.source, self.output))
     self.assertEqual(dry[0][1:], ("normalmaps", (self.output / "a_norm.jxl").stat().st_size))
 
+  def test_sprites_skies_and_decals_are_left_out(self):
+    for name in "textures/decals/a", "models/b", "sprites/c", "sky/d", "decals/e":
+      (self.source / name).parent.mkdir(parents=True, exist_ok=True)
+      noise("RGB").save(self.source / f"{name}.png")
+
+    def converted(source, **options):
+      return sorted(f[0].stem for f in jxlfu.convert_directory(source, self.output, dry_run=True, **options))
+
+    self.assertEqual(converted(self.source), ["a", "b"])
+    self.assertEqual(converted(self.source, game=self.source), ["a", "b"])
+    self.assertEqual(converted(self.source, everything=True), ["a", "b", "c", "d", "e"])
+    self.assertEqual(converted(self.source / "textures" / "decals", game=self.source), ["a"])
+    self.assertEqual(converted(self.source / "sprites", game=self.source), [])
+    self.assertEqual(converted(self.source / "sprites"), [])
+
   def test_refusals(self):
     with self.assertRaises(jxlfu.JxlError):
       jxlfu.convert_directory(self.source, self.source)
