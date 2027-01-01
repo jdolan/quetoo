@@ -53,20 +53,37 @@ float detailNoise(in vec2 p) {
 }
 
 /**
- * @brief Samples one of the two tiles that a detail stage's texture holds, the gravel above and the rock below, each repeating at its own scale.
+ * @brief Samples one of the tiles that a detail stage's texture holds, one above the other: the gravel, the rock and the cobbles, each repeating at its own
+ * scale. A sheet of two tiles (an older map's) has no cobbles, and is read as it always was.
  * @details The repeat is taken by hand, so that the gradients are of the coordinate as it runs on, and the filter does not meet the seam, which a half
  * texel's inset keeps from the other tile.
  * @param q The coordinate, in tiles.
- * @param row 0 for the gravel, 1 for the rock.
+ * @param row 0 for the gravel, 1 for the rock, 2 for the cobbles.
  */
 vec3 detailTile(in vec2 q, in float row) {
   // the inset is half a texel of the mip that the filter reads, or the filter, which blurs over more than a texel in the distance, reaches the other tile
   const vec2 dx = dFdx(q), dy = dFdy(q);
-  const float size = float(textureSize(textureStage, 0).x);
-  const float level = log2(max(max(length(dx), length(dy)) * size, 1.0));
-  const float inset = 0.5 * exp2(level) / size;
+  const vec2 extent = vec2(textureSize(textureStage, 0));
+  const float rows = floor(extent.y / extent.x + 0.5);
+  const float level = log2(max(max(length(dx), length(dy)) * extent.x, 1.0));
+  const float inset = 0.5 * exp2(level) / extent.x;
   const vec2 f = clamp(fract(q), vec2(inset), vec2(1.0 - inset));
-  return textureGrad(textureStage, vec2(f.x, (f.y + row) * 0.5), dx * vec2(1.0, 0.5), dy * vec2(1.0, 0.5)).rgb;
+  return textureGrad(textureStage, vec2(f.x, (f.y + row) / rows), dx * vec2(1.0, 1.0 / rows), dy * vec2(1.0, 1.0 / rows)).rgb;
+}
+
+/**
+ * @brief One texel of the detail map, as the stage reads it: a road in the red, green and blue channels as they are, or, where the land is built and the
+ * painter has marked it (blue 255 with red below), no road, and the street's signed distance (red, as blue has a road's) in the fourth of the result's values.
+ * @param texel The texel, clamped to the map.
+ * @param street Set to the signed distance of a street or a road, the same encoding in either, 128 at the edge.
+ * @param built Set to 1 where the texel is marked built, else 0.
+ */
+vec4 detailTexel(in ivec2 texel, out float street, out float built) {
+  const ivec2 last = textureSize(textureStageNext, 0) - 1;
+  const vec4 raw = texelFetch(textureStageNext, clamp(texel, ivec2(0), last), 0);
+  built = (raw.b * 255.0 > 254.5 && raw.r * 255.0 < 254.5) ? 1.0 : 0.0;
+  street = built > 0.5 ? raw.r * 255.0 : raw.b * 255.0;
+  return built > 0.5 ? vec4(0.0, 0.0, 0.0, raw.a) : raw;
 }
 
 /**
@@ -84,7 +101,16 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
 
   // every sample is taken before the map's edge is tested, for the derivatives' sake
   const vec2 inside = clamp(uv, vec2(0.0), vec2(1.0));
-  const vec4 filtered = texture(textureStageNext, inside);
+  // the map, filtered by hand, so that a built texel's marker (see `detailTexel`) is not averaged into a road's numbers
+  const vec2 at = inside * vec2(textureSize(textureStageNext, 0)) - 0.5;
+  const ivec2 base = ivec2(floor(at));
+  const vec2 t = fract(at);
+  float s00, s10, s01, s11, b00, b10, b01, b11;
+  const vec4 v00 = detailTexel(base, s00, b00), v10 = detailTexel(base + ivec2(1, 0), s10, b10);
+  const vec4 v01 = detailTexel(base + ivec2(0, 1), s01, b01), v11 = detailTexel(base + ivec2(1, 1), s11, b11);
+  const vec4 filtered = mix(mix(v00, v10, t.x), mix(v01, v11, t.x), t.y);
+  const float streetDistance = mix(mix(s00, s10, t.x), mix(s01, s11, t.x), t.y);
+  const float builtShare = mix(mix(b00, b10, t.x), mix(b01, b11, t.x), t.y);
 
   // the edge is not a ruler's: moved by a noise of a few decimeters at two scales, which also hides the stair of the painting
   const float wander = (detailNoise(p * 1.7) - 0.5) * 0.5 + (detailNoise(p * 0.45 + 17.0) - 0.5) * 0.9;
@@ -130,6 +156,22 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
 
   float alpha = max(road * 0.95, verge * 0.55);
   alpha *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+
+  // the cobbles of a village's or a town's street, where the painter marked the land built and a street runs: the same edge as a road's, wandering in the same way,
+  // and the sheet's third tile, laid square to the world, in two scales that do not divide each other, so that there is no direction to jump where two
+  // straights meet. A sheet of two tiles has none. The color is the stage's, divided by the material's, as the rock is, for it sets the gravel's tone.
+  const float rowsOfSheet = floor(float(textureSize(textureStage, 0).y) / float(textureSize(textureStage, 0).x) + 0.5);
+  if (rowsOfSheet > 2.5 && builtShare > 0.01) {
+    const float pave = (streetDistance - 128.0) * 0.25 + 0.3 * wander;
+    const float paveWidth = max(fwidth(pave), 0.02);
+    const float paved = smoothstep(-paveWidth, paveWidth, pave) * smoothstep(0.02, 0.25, builtShare);
+    const float inStreet = paved * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+    const vec3 cobble = detailTile(p * 0.85 + 0.13, 2.0);
+    const vec3 cobbleBroad = detailTile(vec2(p.y, -p.x) * 0.2309 + 0.41, 2.0);
+    const vec3 stones = cobble * (0.7 + 0.6 * dot(cobbleBroad, vec3(0.333)));
+    color = mix(color, stones / max(material.color.rgb, vec3(0.05)), inStreet);
+    alpha = max(alpha * (1.0 - inStreet), inStreet * 0.97);
+  }
 
   // the foot of a hedge or a wall, from the map's alpha, its distance to the line: a soft darkening of the ground a meter or two to either side, with no hard
   // edge, for the hedge's models and the grass to stand in
