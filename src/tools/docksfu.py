@@ -28,6 +28,8 @@ KINDS = {
   "mill-inland": (60.0, REACH, 0.10),
 }
 NAMES = {"mill-inland": "mill"}
+WORKS = ("boiler-house", "factory", "gasholder", "mill")  # what stands alone on the Thames' south bank west of the bridge
+WORKS_GAP = 400.0  # the room about such a work, in metres
 NEIGHBOUR = 45.0  # a kind is the less likely the more of it stands within this many metres
 CAPS = {"mill": 0.08, "mill-inland": 0.08, "boiler-house": 0.06, "gasholder": 0.03, "goods-shed": 0.08}  # the most of what stands that a kind may be, of all
 
@@ -81,17 +83,18 @@ def turn_of(wx, wy):
   return way, int(round(way / (2 * math.pi) * 65536)) % 65536
 
 
-def zone(grid, fields, square):
+def zone(grid, fields, square, works=None):
   """The cells of `grid` within REACH of the water and within `square`: where no terrace stands, that the docks may."""
   import numpy as np
   distance = grid.field(fields[0])
   rows, cols = np.indices(grid.blocked.shape)
   x = grid.x0 + (cols + 0.5)
   y = grid.y1 - (rows + 0.5)
-  return (distance <= REACH) & (x >= square[0]) & (x < square[2]) & (y >= square[1]) & (y < square[3])
+  clear = (distance <= REACH) if works is None else (distance <= REACH) & (grid.field(works) < 0.5)
+  return clear & (x >= square[0]) & (x < square[2]) & (y >= square[1]) & (y < square[3])
 
 
-def stand(grid, ground, rng, fields, square, strips=(), roads=None):
+def stand(grid, ground, rng, fields, square, strips=(), roads=None, works=None):
   """Docks and works in the free ground of `grid` within `square` (x0, y0, x1, y1): a list of (kind, x, y, z, turn, way, corners of each rectangle)."""
   import numpy as np
   from scipy import ndimage
@@ -100,6 +103,7 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
     grid.bar_strip(a, b, half)
   if roads is not None:  # the painted roads, and a margin about them of ROAD_MARGIN metres
     grid.blocked |= ndimage.binary_dilation(grid.field(roads) > 0.5, iterations=int(ROAD_MARGIN))
+  single = grid.field(works) >= 0.5 if works is not None else np.zeros(grid.blocked.shape, bool)
   rows, cols = np.indices(grid.blocked.shape)
   x = grid.x0 + (cols + 0.5) * 1.0
   y = grid.y1 - (rows + 0.5) * 1.0
@@ -124,7 +128,10 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
       continue
     wx, wy = wx / norm, wy / norm
     px, py = x[i, j], y[i, j]
-    pool = [(name, weight) for name, (lo, hi, weight) in KINDS.items() if lo <= d <= hi]
+    alone = bool(single[i, j])
+    if alone and any(abs(nx - px) < WORKS_GAP and abs(ny - py) < WORKS_GAP for nx, ny, _ in placed):
+      continue
+    pool = [(name, weight) for name, (lo, hi, weight) in KINDS.items() if lo <= d <= hi and (not alone or NAMES.get(name, name) in WORKS)]
     if not pool:
       continue
     for _ in range(3):
@@ -164,3 +171,64 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
       counts[NAMES.get(name, name)] = counts.get(NAMES.get(name, name), 0) + 1
       break
   return out
+
+
+def dock_class(terrain, span, config):
+  """What counts as dock water, and where docks may stand, from a map's docks config (a dict): the fields of the distance to the class water,
+  the unit vectors toward it, and an image of the ground where only single works may stand.
+
+  The class is the largest body of water (the Thames), the bodies of at least `min_area` square metres within `near` metres of it, and those
+  farther off that are east of `east_of`: the basins, the Lea and its channels. A body within `park` metres of one of the config's `parks`' points
+  is a lake and not dock water. Landmarks' grounds (`margins`, in metres, by name and a `default`) are kept clear, and so is everything west of
+  `bridge`, but for the Thames' south bank, where only single works stand, one to each `works_gap` metres."""
+  import json
+  import math
+  import numpy as np
+  from scipy import ndimage
+  height, width = terrain.shape[:2]
+  metres = span / (width - 1)
+  water = terrain[..., 2] > 127
+  labels, count = ndimage.label(water)
+  sizes = np.bincount(labels.ravel()) * metres * metres
+  sizes[0] = 0
+  thames = int(np.argmax(sizes))
+  near = ndimage.distance_transform_edt(labels != thames) * metres
+  objects = ndimage.find_objects(labels)
+  member = np.zeros(count + 1, bool)
+  member[thames] = True
+  for k in range(1, count + 1):
+    if k == thames or sizes[k] < config["min_area"]:
+      continue
+    sl = objects[k - 1]
+    cx = (sl[1].start + sl[1].stop) / 2 * metres - span / 2
+    cy = span / 2 - (sl[0].start + sl[0].stop) / 2 * metres
+    if any(math.hypot(cx - px, cy - py) < config["park"] for px, py in config["parks"]):
+      continue
+    member[k] = near[labels == k].min() < config["near"] or cx > config["east_of"]
+  klass = member[labels] & water
+  xs = (np.arange(width) * metres - span / 2)[None, :]
+  ys = (span / 2 - np.arange(height) * metres)[:, None]
+  off = np.zeros(water.shape, bool)
+  for name, at in config["landmarks"]:
+    off |= np.hypot(xs - at[0], ys - at[1]) < config["margins"].get(name, config["margins"]["default"])
+  west = xs < config["bridge"]
+  middle = np.zeros(width)
+  for c in range(width):
+    rows = np.nonzero(labels[:, c] == thames)[0]
+    middle[c] = (rows.min() + rows.max()) / 2 if len(rows) else height / 2
+  south = np.arange(height)[:, None] > middle[None, :]
+  works = west & south & ~off
+  distance, ux, uy = water_fields(np.where(klass[..., None], terrain, 0).astype(terrain.dtype), span)
+  distance = np.where(off | (west & ~works), 1e6, distance).astype(np.float32)
+  return distance, ux, uy, works.astype(np.float32)
+
+
+def read_class(path):
+  """A map's docks config, the JSON at `path`, with its landmarks read from the file it names beside it."""
+  import json
+  import os
+  with open(path) as f:
+    config = json.load(f)
+  with open(os.path.join(os.path.dirname(os.path.abspath(path)), config["landmarks"])) as f:
+    config["landmarks"] = [(l["name"], l["at"]) for l in json.load(f)]
+  return config

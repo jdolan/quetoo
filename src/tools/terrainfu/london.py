@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+import docksfu
 import londonfu
 from toolcommon import smoothstep
 
@@ -29,6 +30,8 @@ PAVEMENT = 3.0  # the pavement beside a street
 WALL = 0.3  # half the wall between two yards
 SHED_IN_YARD = 0.35  # the share of yards with a shed at their end
 BUILT_REACH = 60.0  # how far the city's yards reach over what gaps its mask leaves
+APRON = 9.0  # the flagstones before a dock's building, to the quay
+PAVED = 3.0  # and about it
 BANK = 7.0  # a railway's cutting or embankment, either side of it
 CHUNK = 100000
 
@@ -59,7 +62,9 @@ def plots(path: str, size, pixels: int, seed: int):
   rng = np.random.default_rng([seed, 97])
   shed = names.index("shed")
   houses = np.array([h for h, _ in londonfu.DESIGNS] + [0], dtype=np.int64)
-  terraces = records[records["far"] != shed]
+  built = np.array([n.endswith("_far") for n in names] + [False] * (256 - len(names)))  # the docks' buildings, which the building set makes
+  docks = records[built[records["far"]]]
+  terraces = records[(records["far"] != shed) & ~built[records["far"]]]
   count = houses[terraces["far"]]
   long = count * londonfu.HOUSE
   deep = londonfu.DEPTH / 2
@@ -98,6 +103,14 @@ def plots(path: str, size, pixels: int, seed: int):
   draw(corners(sheds, -wide / 2, wide / 2, -depth / 2, depth / 2, size, pixels),
        np.full(len(sheds), kind("shed"), dtype=np.uint8))
   draw(corners(terraces, -long / 2, long / 2, -deep, deep, size, pixels), choose(ROOFS, len(terraces)))
+  for index, name in enumerate(names):  # a dock's building stands on flagstones, which reach APRON to its front and PAVED about it
+    if not name.endswith("_far"):
+      continue
+    mine = docks[docks["far"] == index]
+    if len(mine):
+      x0, y0, x1, y1 = docksfu.models()[name[:-4]]["box"]
+      draw(corners(mine, x0 - PAVED, x1 + PAVED, y0 - APRON, y1 + PAVED, size, pixels), np.full(len(mine), kind("flags"), dtype=np.uint8))
+      draw(corners(mine, x0, x1, y0, y1, size, pixels), np.full(len(mine), kind("slate"), dtype=np.uint8))
   return np.asarray(image)
 
 
