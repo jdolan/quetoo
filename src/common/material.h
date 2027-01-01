@@ -593,12 +593,6 @@ typedef struct Material {
   float specularity;
 
   /**
-   * @brief How much of the sky a surface mirrors (a mesh's, the world's and a brush model's, in their base passes), by its specular color and Fresnel's law, as sharp as its
-   * gloss: 0, the default, none. A specularmap's alpha says where the surface is metal, and so shines.
-   */
-  float skyReflection;
-
-  /**
    * @brief The parallax factor for the normalmap heightmap.
    */
   float parallax;

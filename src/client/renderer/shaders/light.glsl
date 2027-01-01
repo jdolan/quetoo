@@ -585,6 +585,11 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
 #if defined(FRAGMENT_SHADER)
 /**
+ * @brief What a metal's specular color, linear, is raised by to be its reflectance, as specularmaps are painted darker than metal is.
+ */
+#define METAL_REFLECTANCE 2.0
+
+/**
  * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
  * much as the surface is glossy, by its reflectance and Schlick's law, and as little as it is shut from the open
  * sky. Below the horizon it is the ground's light. It is brought most of the way to its own luminance, for
@@ -616,7 +621,7 @@ vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
 
   const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
   const float c2 = c * c;
-  const vec3 f0 = clamp(toLinear(texel.rgb) * material.skyReflection, vec3(0.0), vec3(1.0));
+  const vec3 f0 = clamp(toLinear(texel.rgb) * METAL_REFLECTANCE, vec3(0.0), vec3(1.0));
   const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
 
   const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;

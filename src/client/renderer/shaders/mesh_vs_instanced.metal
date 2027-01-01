@@ -217,9 +217,8 @@ struct _210
     float _m28;
     float _m29;
     float _m30;
-    float _m31;
-    int _m32;
-    float4 _m33[2];
+    int _m31;
+    float4 _m32[2];
 };
 
 struct _652

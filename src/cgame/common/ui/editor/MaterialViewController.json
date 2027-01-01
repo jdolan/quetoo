@@ -646,6 +646,22 @@
                             "class": "Checkbox",
                             "identifier": "surfaceLod"
                           }
+                        },
+                        {
+                          "class": "Input",
+                          "classNames": [
+                            "flag"
+                          ],
+                          "orientation": "InputOrientationRight",
+                          "label": {
+                            "text": {
+                              "text": "metal"
+                            }
+                          },
+                          "control": {
+                            "class": "Checkbox",
+                            "identifier": "surfaceMetal"
+                          }
                         }
                       ]
                     }

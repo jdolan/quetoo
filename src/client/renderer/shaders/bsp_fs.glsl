@@ -328,8 +328,8 @@ void main(void) {
 
     outColor.rgb = litColor(outColor.rgb, fragment.ambient + fragment.diffuse, fragment.specular);
 
-    // a surface that mirrors the sky, which a material asks for
-    if (material.skyReflection > 0.0) {
+    // metal mirrors the sky
+    if (bool(material.surface & SURF_METAL)) {
       outColor.rgb = skyReflected(outColor.rgb, fragment, voxelOcclusion(vertex.voxel));
     }
 

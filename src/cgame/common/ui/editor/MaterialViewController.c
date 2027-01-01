@@ -99,6 +99,7 @@ static const MaterialFlag surfaceFlags[] = {
   { "surfacePortal", SURF_PORTAL },
   { "surfaceReflect", SURF_REFLECT },
   { "surfaceLod", SURF_LOD },
+  { "surfaceMetal", SURF_METAL },
 };
 
 /**

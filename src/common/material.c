@@ -106,6 +106,7 @@ static MaterialHint surfaceHints[] = {
   { .keyword = "portal", .flag = SURF_PORTAL },
   { .keyword = "reflect", .flag = SURF_REFLECT },
   { .keyword = "lod", .flag = SURF_LOD },
+  { .keyword = "metal", .flag = SURF_METAL },
 };
 
 /**
@@ -939,15 +940,6 @@ Material *Material_Load(const char *name, AssetContext context) {
         m->hardness = MATERIAL_HARDNESS;
       }
 
-    } else if (!Str_Compare(token, "sky_reflection")) {
-
-      if (Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, &m->skyReflection, 1) != 1) {
-        Material_Warn(m, &parser, "No sky_reflection specified");
-      } else if (m->skyReflection < 0.f) {
-        Material_Warn(m, &parser, "Invalid sky_reflection value, must be >= 0.0");
-        m->skyReflection = 0.f;
-      }
-
     } else if (!Str_Compare(token, "specularity")) {
 
       if (Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, &m->specularity, 1) != 1) {
@@ -1654,9 +1646,6 @@ static void Material_Write(const Material *material, File *file) {
   }
   if (material->specularity != MATERIAL_SPECULARITY) {
     Fs_Print(file, "\tspecularity %0.2f\n", material->specularity);
-  }
-  if (material->skyReflection != 0.f) {
-    Fs_Print(file, "\tsky_reflection %0.2f\n", material->skyReflection);
   }
   if (material->parallax != MATERIAL_PARALLAX) {
     Fs_Print(file, "\tparallax %0.2f\n", material->parallax);

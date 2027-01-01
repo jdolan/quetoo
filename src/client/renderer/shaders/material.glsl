@@ -33,6 +33,7 @@
 #define SURF_MATERIAL   0x1000
 #define SURF_PORTAL     0x2000
 #define SURF_REFLECT    0x4000
+#define SURF_METAL      0x10000
 
 #define SURF_MASK_SUBVIEW     (SURF_PORTAL | SURF_REFLECT)
 #define SURF_MASK_BLEND       (SURF_BLEND_33 | SURF_BLEND_66 | SURF_BLEND_100)
@@ -341,11 +342,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
    */
   float detailX, detailY, detailScale;
-
-  /**
-   * @brief How much of the sky the surface mirrors, by its specular color: 0 is none.
-   */
-  float skyReflection;
 
   /**
    * @brief The folded stages that draw (FOLD_*), and for each of the two that darken the ground, the scale of its texture in
