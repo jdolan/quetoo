@@ -856,6 +856,21 @@ static void R_RegisterMaterial(RenderMedia *self) {
 }
 
 /**
+ * @brief Resolves the textures that a renderer material's collision material names, in the load pass's variant.
+ */
+static void R_ResolveMaterialAssets(RenderMaterial *material) {
+
+  Material_Resolve(material->def);
+
+  if (*module.variant) {
+    const int32_t count = Material_ResolveVariant(material->def, module.variant);
+    if (count) {
+      Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, material->def->name, module.variant);
+    }
+  }
+}
+
+/**
  * @brief Creates a renderer material from a collision material, its textures resolved in the load
  * pass's variant.
  */
@@ -881,14 +896,7 @@ static RenderMaterial *R_ResolveMaterial(Material *def) {
 
   R_RegisterDependency((RenderMedia *) material, (RenderMedia *) material->texture);
 
-  Material_Resolve(def);
-
-  if (*module.variant) {
-    const int32_t count = Material_ResolveVariant(def, module.variant);
-    if (count) {
-      Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, def->name, module.variant);
-    }
-  }
+  R_ResolveMaterialAssets(material);
 
   R_LoadMaterialTexture(material);
 
@@ -926,6 +934,49 @@ void R_ReloadMaterialStages(RenderMaterial *material) {
   material->stages = NULL;
 
   R_ResolveMaterialStages(material);
+}
+
+/**
+ * @brief Loads the material, or, if it is loaded, reads its file, its textures and its stages' images again. The material is kept, as
+ * are the images, and so are the models that hold them, but what it was made from is freed.
+ */
+RenderMaterial *R_ReloadMaterial(const char *name, AssetContext context) {
+
+  RenderMaterial *material = R_FindMaterial(name, context);
+  if (material == NULL) {
+    return R_LoadMaterial(name, context);
+  }
+
+  Material *def = material->def;
+
+  material->def = Material_Load(def->name, def->context);
+  Str_Copy(material->variant, module.variant, sizeof(material->variant));
+
+  R_ResolveMaterialAssets(material);
+
+  R_LoadMaterialTexture(material);
+
+  R_ReloadMaterialStages(material);
+
+  for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
+
+    if (stage->media && stage->media->type == R_MEDIA_ANIMATION) {
+      const RenderAnimation *animation = (const RenderAnimation *) stage->media;
+      for (int32_t i = 0; i < animation->numFrames; i++) {
+        R_ReloadImage((RenderImage *) animation->frames[i]);
+      }
+    } else if (stage->media) {
+      R_ReloadImage((RenderImage *) stage->media);
+    }
+
+    if (stage->detail) {
+      R_ReloadImage((RenderImage *) stage->detail);
+    }
+  }
+
+  Material_Free(def);
+
+  return material;
 }
 
 /**

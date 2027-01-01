@@ -923,6 +923,8 @@ void R_Shutdown(void) {
   R_ShutdownPost();
   R_ShutdownDepthPass();
 
+  R_ShutdownMaterialView();
+
   R_ShutdownModels();
 
   R_ShutdownShadows();

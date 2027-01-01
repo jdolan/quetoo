@@ -179,7 +179,7 @@ static RenderPostLocals R_TonemapLocals(float bloom) {
 }
 
 /**
- * @brief Applies bloom and tonemapping to the rendered scene.
+ * @brief Applies bloom and tonemapping to the rendered scene, to the display, or to the view's `postFramebuffer` if it has one.
  */
 void R_DrawPost(const RenderView *view) {
 
@@ -193,7 +193,7 @@ void R_DrawPost(const RenderView *view) {
   }
 
   Framebuffer *scene = view->framebuffer;
-  Framebuffer *present = renderContext.device->framebuffer;
+  Framebuffer *target = view->postFramebuffer ?: renderContext.device->framebuffer;
 
   Texture *sceneColor = $(scene, resolveColorTexture, 0);
 
@@ -245,13 +245,15 @@ void R_DrawPost(const RenderView *view) {
 
   R_PushDebugGroup(commands, "Tonemap");
 
-  R_PostPass(present, module.compositePipeline,
+  R_PostPass(target, view->postFramebuffer ? module.playerModelPipeline : module.compositePipeline,
              sceneColor,
              bloom ? $(module.bloomFramebuffers[2], resolveColorTexture, 0) : sceneColor,
-             (int32_t) present->size.w, (int32_t) present->size.h,
+             (int32_t) target->size.w, (int32_t) target->size.h,
              &locals);
 
-  R_PresentComposited();
+  if (!view->postFramebuffer) {
+    R_PresentComposited();
+  }
 
   R_PopDebugGroup(commands);
 }

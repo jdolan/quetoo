@@ -87,14 +87,14 @@ typedef struct {
 } RenderScreenshot;
 
 /**
- * @brief `ThreadFunction` which encodes and writes the screenshot in `thread->data`.
+ * @brief Encodes and writes the screenshot, and frees it.
+ * @return True if it was written.
  */
-static ident R_Screenshot_encode(Thread *thread) {
+static bool R_WriteScreenshot(RenderScreenshot *screenshot) {
 
-  Fs_Mkdir("screenshots");
-
-  RenderScreenshot *screenshot = thread->data;
-  assert(screenshot);
+  char dir[MAX_QPATH];
+  Dirname(screenshot->path, dir);
+  Fs_Mkdir(dir);
 
   SDL_Surface *surface = screenshot->surface;
 
@@ -125,6 +125,18 @@ static ident R_Screenshot_encode(Thread *thread) {
   Mem_Free(pixels);
   SDL_DestroySurface(surface);
   Mem_Free(screenshot);
+
+  return res;
+}
+
+/**
+ * @brief `ThreadFunction` which encodes and writes the screenshot in `thread->data`.
+ */
+static ident R_Screenshot_encode(Thread *thread) {
+
+  assert(thread->data);
+
+  R_WriteScreenshot(thread->data);
 
   return NULL;
 }
@@ -203,6 +215,26 @@ void R_Screenshot(void) {
   }
 
   pendingScreenshot = SCREENSHOT_NONE;
+}
+
+/**
+ * @brief Writes the frame last rendered to the path, a `.png` in the write directory, before it returns.
+ */
+bool R_SaveScreenshot(const char *path) {
+
+  const Texture *texture = $(renderContext.device->framebuffer, resolveColorTexture, 0);
+
+  SDL_Surface *surface = texture ? R_ReadTexture(texture) : NULL;
+  if (surface == NULL) {
+    return false;
+  }
+
+  RenderScreenshot *screenshot = Mem_Malloc(sizeof(*screenshot));
+  screenshot->surface = surface;
+  screenshot->format = "png";
+  Str_Copy(screenshot->path, path, sizeof(screenshot->path));
+
+  return R_WriteScreenshot(screenshot);
 }
 
 /**
@@ -349,6 +381,37 @@ void R_FreeImage(RenderMedia *media) {
 }
 
 /**
+ * @brief Makes the texture of an image that is not a cubemap from the surface, in place of any it had.
+ */
+static void R_SetImageSurface(RenderImage *image, SDL_Surface *surface) {
+
+  release(image->texture);
+
+  image->width = surface->w;
+  image->height = surface->h;
+
+  image->texture = $(renderContext.device, createTextureFromSurface, surface, SDL_GPU_TEXTUREUSAGE_SAMPLER, image->type != IMG_DATA);
+}
+
+/**
+ * @brief Reads the image of a material's stage again, in place, so that whatever holds it draws the file as it is now. One that is
+ * in an atlas, or whose file is gone, is left as it is.
+ */
+void R_ReloadImage(RenderImage *image) {
+
+  if (image->media.type != R_MEDIA_IMAGE || (image->type != IMG_MATERIAL && image->type != IMG_DATA)) {
+    return;
+  }
+
+  SDL_Surface *surface = Img_LoadSurface(image->media.name);
+  if (surface) {
+    R_SetImageSurface(image, surface);
+    $(image->texture, setName, image->media.name);
+    SDL_DestroySurface(surface);
+  }
+}
+
+/**
  * @brief Loads an image by name.
  */
 RenderImage *R_LoadImage(const char *name, RenderImageType type) {
@@ -475,10 +538,7 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
       release(commands);
     }
   } else {
-    image->width = surface->w;
-    image->height = surface->h;
-
-    image->texture = $(renderContext.device, createTextureFromSurface, surface, SDL_GPU_TEXTUREUSAGE_SAMPLER, type != IMG_DATA);
+    R_SetImageSurface(image, surface);
   }
 
   $(image->texture, setName, image->media.name);

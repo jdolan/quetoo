@@ -1,0 +1,84 @@
+/*
+ * The viewer of viewMaterial and viewModel: the asset fills the screen, and a panel at the top right chooses it. A drag
+ * turns it, a right or a Command drag moves it, and the mouse wheel brings the camera in and out.
+ */
+
+#viewer {
+  autoresizing-mask: fill;
+}
+
+#viewer > ModelView,
+#viewer > MaterialView {
+  autoresizing-mask: fill;
+}
+
+/* A model stands against a gray card, which is exposed and tone mapped with it, and so reads as a
+   middle gray at the default exposure under ACES: a reference for the picture, against which neither a
+   pale model nor a dark one is lost */
+
+#viewer > ModelView > .asset {
+  autoresizing-mask: fill;
+  background-color: #4f5458;
+}
+
+#viewer > MaterialView > .asset {
+  autoresizing-mask: fill;
+  background-color: #000000;
+}
+
+#viewerPanel {
+  alignment: top-right;
+  draggable: false;
+  resizable: false;
+}
+
+#viewerPanel Input {
+  autoresizing-mask: contain;
+  spacing: 12;
+}
+
+#viewerPanel Input > Label {
+  min-width: 120;
+  min-height: 40;
+}
+
+#viewerPanel Input > Select,
+#viewerPanel Input > Slider {
+  min-width: 320;
+  max-width: 320;
+  min-height: 40;
+}
+
+/* The buttons stand beneath the fields; a Panel hides its accessory view until its stylesheet shows it */
+
+#viewerPanel .accessoryView {
+  visibility: visible;
+}
+
+#viewerPanel #controls {
+  axis: horizontal;
+  spacing: 12;
+}
+
+/* A material has no time of day, and does not turn of itself */
+
+#viewer.material .daylight,
+#viewer.material #turn {
+  visibility: hidden;
+}
+
+/* Most models have no skins */
+
+#viewer .skins {
+  visibility: hidden;
+}
+
+#viewer.skinned .skins {
+  visibility: visible;
+}
+
+/* A batch's pictures are of the asset alone */
+
+#viewer.batch #viewerPanel {
+  visibility: hidden;
+}

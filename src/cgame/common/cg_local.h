@@ -68,6 +68,7 @@
 #include "cg_ui.h"
 #include "cg_view.h"
 #include "cg_intermission.h"
+#include "cg_viewer.h"
 #include "cg_vote.h"
 #include "cg_weapon.h"
 #include "cg_weather.h"

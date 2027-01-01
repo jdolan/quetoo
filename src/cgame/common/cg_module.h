@@ -412,6 +412,20 @@ typedef void (*CGamePreparePlayerModelViewHook)(PlayerModelView *view);
 
 extern CGamePreparePlayerModelViewHook Cg_PreparePlayerModelView;
 
+typedef struct ModelView ModelView;
+
+/**
+ * @brief The viewer of `viewModel` shows another model: give it what goes with it.
+ * @param view The view, its `path`, `skin` and `bounds` set. Set its `bounds` and its `Populate`, to frame and to add a model that is
+ * rigged from several, or that is animated.
+ * @param controls The View, in the viewer's panel, to add the model's own controls to. It is emptied before each model.
+ * @details Replace it, and call the previous for a model that is not the game's own. Defaults to one that shows the model as it is,
+ * in ModelView.c.
+ */
+typedef void (*CGamePrepareModelViewHook)(ModelView *view, View *controls);
+
+extern CGamePrepareModelViewHook Cg_PrepareModelView;
+
 typedef struct MainViewController MainViewController;
 
 /**
