@@ -19,6 +19,9 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
                along it, and it is written as `<map>-rails.png`, and the woods are cleared from under it as from a road. The
                layer is what a railway is, and it is read as it is painted
 
+  quay*        a quay's ground (a map need not have one), written as `<map>-quay.png`, as opaque as it is painted: the ground is painted as a street's where it
+               is over three quarters, and as trodden cinders where it is from a quarter to three. `terrainfu brushes --quay` lays the leaves
+               of the ground along it fine, so that a basin's edge stands as a wall
   bridges*     the bridges, a stroke painted from one bank to the other wherever a road or a railway is carried over water, one connected
                stroke to each (a map need not have one): it is written as `<map>-bridges.png`, as opaque as it is painted, which
                `terrainfu bridges --strokes` reads the decks from. Nothing else of the map is changed by it
@@ -51,7 +54,7 @@ from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
 # groups that a map may lack: a map without railways has no layer of them
-OPTIONAL = ("rails", "bridges", "heightmap-rails", "heightmap-roads")
+OPTIONAL = ("rails", "bridges", "quay", "heightmap-rails", "heightmap-roads")
 # a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
 # map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
 APART = "-aerodromes"
@@ -199,8 +202,8 @@ def edit():
     if scope["error"]:
       return scope["error"]
   # listed top first: each goes in at the same place, so the last in is the top
-  for name, raw in reversed(spec["layers"]):
-    layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
+  for name, raw, mode in reversed(spec["layers"]):
+    layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, getattr(Gimp.LayerMode, mode.upper()))
     image.insert_layer(layer, None, spec["position"])
     buffer = layer.get_buffer()
     buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, raw), "rb").read())
@@ -222,7 +225,8 @@ def add_layers(source: str, output: str, layers=(), directory: str = None, remov
   """Writes the .xcf `output`, which may be `source`, as `source` with `layers` laid in it and the layers named in `remove` taken out, by
   one pass of GIMP, and every other layer as it was.
 
-  `layers` is a list of (name, RGBA array of the image's size, 8 bits), the first of them the top one, which go in at `position`, the number
+  `layers` is a list of (name, RGBA array of the image's size, 8 bits) or with a layer mode's name as a third, as "erase", which takes away what it
+  covers of the layers below it in its group, the first of them the top one, which go in at `position`, the number
   of layers above them, 0 being above all the others. `remove` is names, each matching the layers of that name whatever the case, or of
   the start and end that it gives about one `*`, as `roads*-aerodromes`: a pass names what it replaces, and a layer of the name of one it lays
   stays unless it is named. `also` is a GIMP Python script, which a pass has for itself: it runs after the layers
@@ -234,12 +238,15 @@ def add_layers(source: str, output: str, layers=(), directory: str = None, remov
   import numpy as np
   names = []
   shape = np.shape(layers[0][1]) if layers else (0, 0, 4)
-  for index, (name, rgba) in enumerate(layers):
+  modes = {}
+  for index, item in enumerate(layers):
+    name, rgba = item[:2]
+    modes[name] = item[2] if len(item) > 2 else "normal"
     rgba = np.ascontiguousarray(rgba, dtype=np.uint8)
     if rgba.ndim != 3 or rgba.shape[2] != 4 or rgba.shape != shape:
       raise XcfError(f"the layer {name} is not an RGBA image of the size of the first")
     rgba.tofile(os.path.join(directory, f"layer{index}.raw"))
-    names.append((name, f"layer{index}.raw"))
+    names.append((name, f"layer{index}.raw", modes[name]))
   for stale in ("error", "done"):  # a kept directory's last run is not this one's
     if os.path.exists(os.path.join(directory, stale)):
       os.remove(os.path.join(directory, stale))
@@ -423,6 +430,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     made["houses"] = Image.fromarray(houses, "RGB")
   if drawn is not None:
     made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
+  if "quay" in groups and (opacity("quay") > 0).any():
+    made["quay"] = Image.fromarray(np.round(opacity("quay") * 255).astype(np.uint8), "L")
   if "bridges" in groups and (opacity("bridges") >= 0.5).any():
     made["bridges"] = Image.fromarray(np.round(opacity("bridges") * 255).astype(np.uint8), "L")
   if made_grade is not None and grade is None:

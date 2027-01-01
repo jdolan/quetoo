@@ -99,6 +99,9 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None, works=None):
   import numpy as np
   from scipy import ndimage
   distance, ux, uy = (grid.field(f) for f in fields)
+  before = grid.blocked.copy()
+  grid.blocked &= ~grid.soft  # the docks stand where the city's mask ends, as a quay does: its edge is no reason to keep them off
+  view = grid.blocked.copy()
   for a, b, half in strips:
     grid.bar_strip(a, b, half)
   if roads is not None:  # the painted roads, and a margin about them of ROAD_MARGIN metres
@@ -170,18 +173,13 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None, works=None):
       placed.append((px, py, NAMES.get(name, name)))
       counts[NAMES.get(name, name)] = counts.get(NAMES.get(name, name), 0) + 1
       break
+  grid.blocked = before | (grid.blocked & ~view)  # the city's own edge blocks again, and what the docks took and barred stays taken
   return out
 
 
-def dock_class(terrain, span, config):
-  """What counts as dock water, and where docks may stand, from a map's docks config (a dict): the fields of the distance to the class water,
-  the unit vectors toward it, and an image of the ground where only single works may stand.
-
-  The class is the largest body of water (the Thames), the bodies of at least `min_area` square metres within `near` metres of it, and those
-  farther off that are east of `east_of`: the basins, the Lea and its channels. A body within `park` metres of one of the config's `parks`' points
-  is a lake and not dock water. Landmarks' grounds (`margins`, in metres, by name and a `default`) are kept clear, and so is everything west of
-  `bridge`, but for the Thames' south bank, where only single works stand, one to each `works_gap` metres."""
-  import json
+def class_water(terrain, span, config):
+  """The water that counts, as (mask, labels, the Thames' label, the pixels' size in metres): the largest water (the Thames), the bodies of at least `min_area`
+  square metres within `near` metres of it, and those farther off that are east of `east_of`, but for those within `park` metres of a point in `parks`."""
   import math
   import numpy as np
   from scipy import ndimage
@@ -205,10 +203,21 @@ def dock_class(terrain, span, config):
     if any(math.hypot(cx - px, cy - py) < config["park"] for px, py in config["parks"]):
       continue
     member[k] = near[labels == k].min() < config["near"] or cx > config["east_of"]
-  klass = member[labels] & water
+  return member[labels] & water, labels, thames, metres
+
+
+def dock_class(terrain, span, config):
+  """What counts as dock water, and where docks may stand, from a map's docks config (a dict): the fields of the distance to the class water (see
+  `class_water`), the unit vectors toward it, and an image of the ground where only single works may stand.
+
+  Landmarks' grounds (`margins`, in metres, by name and a `default`) are kept clear, and so is everything west of `bridge`, but for the Thames'
+  south bank, where only single works stand, one to each `works_gap` metres."""
+  import numpy as np
+  height, width = terrain.shape[:2]
+  klass, labels, thames, metres = class_water(terrain, span, config)
   xs = (np.arange(width) * metres - span / 2)[None, :]
   ys = (span / 2 - np.arange(height) * metres)[:, None]
-  off = np.zeros(water.shape, bool)
+  off = np.zeros(klass.shape, bool)
   for name, at in config["landmarks"]:
     off |= np.hypot(xs - at[0], ys - at[1]) < config["margins"].get(name, config["margins"]["default"])
   west = xs < config["bridge"]

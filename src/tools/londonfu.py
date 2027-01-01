@@ -878,7 +878,11 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
     trial = {"square": tuple(docks), "strips": lane_strips(lanes, 6.0) if lanes else [], "roads": (terrain[..., 0] > 127).astype(float)}
     if docks_class:
       *fields, works = docksfu.dock_class(terrain, sceneryfu.Ground(entities).bounds[2] - sceneryfu.Ground(entities).bounds[0], docksfu.read_class(docks_class))
+      config = docksfu.read_class(docks_class)
       trial.update(fields=tuple(fields), works=works)
+      boxes = config.get("clear_roads", [])  # a street of what the XCF clears is no lane: the docks stand there
+      inside = lambda p: any(b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3] for b in boxes)
+      trial["strips"] = [s for s in trial["strips"] if not (inside(s[0]) and inside(s[1]))]
     else:
       trial["fields"] = water_of(terrain, entities)
   rows, held, stood = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else (), trial)

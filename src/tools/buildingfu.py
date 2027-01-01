@@ -1155,15 +1155,16 @@ def main(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   p.add_argument("--models", required=True, metavar="DIR", help="a game data's models/... directory to write the buildings' models and atlas to")
   p.add_argument("--only", nargs="*", help="the buildings to write (default all)")
-  p.add_argument("--showcase", action="store_true", help="also write showcase.obj, all the buildings side by side")
+  p.add_argument("--showcase", metavar="DIR", help="also write the showcases, the buildings side by side, to this directory, which is not the game's: nothing uses them in the game")
   p.add_argument("--seed", type=int, default=1916)
   args = p.parse_args(argv)
   out = write_models(args.models, args.seed, args.only)
   for name, (far, near, footprint) in out.items():
     print(f"{name}: {far} far faces, {near} near faces")
   if args.showcase:
-    write_showcase(args.models, INDUSTRIAL, stem="showcase-industrial")
-    write_showcase(args.models, CIVIC, stem="showcase-civic")
+    os.makedirs(args.showcase, exist_ok=True)
+    write_showcase(args.showcase, INDUSTRIAL, stem="showcase-industrial")
+    write_showcase(args.showcase, CIVIC, stem="showcase-civic")
   return 0
 
 

@@ -403,9 +403,12 @@ class Grid:
     at = np.meshgrid(row, col, indexing="ij")
     sample = lambda image: ndimage.map_coordinates(image, at, order=1, mode="nearest")
     self._sample = sample
-    self.blocked = sample(city.astype(np.float32)) < 0.5
+    outside = sample(city.astype(np.float32)) < 0.5
+    hard = np.zeros_like(outside)
     for channel, level in ((0, 0.5), (1, 0.5), (2, 0.35)):
-      self.blocked |= sample(terrain[..., channel].astype(np.float32) / 255) > level
+      hard |= sample(terrain[..., channel].astype(np.float32) / 255) > level
+    self.blocked = outside | hard
+    self.soft = outside & ~hard  # what only the city's edge blocks: the docks may stand there
 
   def points(self, origin, along, away, length, depth, margin, step):
     """The grid's cells under the rectangle that runs `length` from `origin` and `depth` away from it, or None where it
@@ -432,6 +435,7 @@ class Grid:
     i0, i1 = max(int((self.y1 - y1) / CELL), 0), max(int((self.y1 - y0) / CELL) + 1, 0)
     j0, j1 = max(int((x0 - self.x0) / CELL), 0), max(int((x1 - self.x0) / CELL) + 1, 0)
     self.blocked[i0:i1, j0:j1] = True
+    self.soft[i0:i1, j0:j1] = False
 
   def bar_strip(self, a, b, half):
     """Takes the cells that any part of lies within `half` of the straight from `a` to `b`, as far as the grid goes."""
@@ -446,7 +450,9 @@ class Grid:
     x, y = self.x0 + (j + 0.5) * CELL, self.y1 - (i + 0.5) * CELL
     dx, dy = b[0] - a[0], b[1] - a[1]
     t = np.clip(((x - a[0]) * dx + (y - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9), 0.0, 1.0)
-    self.blocked[i0:i1, j0:j1] |= np.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy)) <= half + CELL * math.sqrt(0.5)
+    near = np.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy)) <= half + CELL * math.sqrt(0.5)
+    self.blocked[i0:i1, j0:j1] |= near
+    self.soft[i0:i1, j0:j1] &= ~near
 
   def clear(self, *rectangle):
     cells = self.points(*rectangle, 0.3, 0.8)
@@ -456,6 +462,7 @@ class Grid:
     cells = self.points(*rectangle, 0.0, 0.5)
     if cells is not None:
       self.blocked[cells] = True
+      self.soft[cells] = False
 
 
 def streets(roads, bounds):

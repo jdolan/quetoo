@@ -105,7 +105,7 @@ def spill_group(grp, folder: str, index: int):
     return done[id(a)][1]
 
   inp = grp.inp
-  for name in ("heights", "terrain", "front", "city", "garden_city", "survey"):
+  for name in ("heights", "terrain", "front", "city", "garden_city", "survey", "cinders"):
     value = getattr(inp, name, None)
     if isinstance(value, np.ndarray):
       setattr(inp, name, once(value, name))
