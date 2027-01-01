@@ -74,7 +74,7 @@ There are eight maps, from 12 to 20 km across: **cappy**, on the Somme, **verdun
 **flanders**, **st-mihiel**, **grappa**, in Italy, and **london**, by night. Each team's pilots start at an
 aerodrome that it holds, on the field or in the air above it, according to their `spawn` setting. Between them
 the maps have thirty [scenarios](#scenarios) for a match, from the spring of 1915 to the autumn of 1918, and
-the sixteen missions of the British campaign.
+the nineteen missions of the British campaign.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
