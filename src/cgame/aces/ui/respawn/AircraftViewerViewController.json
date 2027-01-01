@@ -111,6 +111,13 @@
           },
           {
             "class": "Button",
+            "identifier": "animate",
+            "title": {
+              "text": "Animate"
+            }
+          },
+          {
+            "class": "Button",
             "identifier": "reset",
             "title": {
               "text": "Reset"

@@ -57,6 +57,16 @@
 #define PREVIEW_PROPELLER .5f    // under 10 degrees a frame at 60, so that no rotary seems to run backward
 
 /**
+ * @brief How fast the propellers and wheels of an aircraft that is animated turn, in degrees per millisecond, and
+ * how long each control takes through its range and back, in milliseconds. The controls' differ, so that a part
+ * that moves with the wrong one shows.
+ */
+#define PREVIEW_ANIMATE_TURN .045f
+#define PREVIEW_ANIMATE_ELEVATOR 5000.f
+#define PREVIEW_ANIMATE_AILERON 6000.f
+#define PREVIEW_ANIMATE_RUDDER 7000.f
+
+/**
  * @brief How far a drag of a pixel turns the aircraft and pitches the camera, in degrees.
  */
 #define PREVIEW_DRAG_YAW .4f
@@ -245,8 +255,21 @@ static void render(View *self, Renderer *renderer) {
   origin = Vec3_Fmaf(origin, center.y, right);
   origin = Vec3_Fmaf(origin, -center.z, up);
 
+  if (this->animating) {
+    this->animated += cgi.client->ticks - this->ticks;
+  }
+  this->ticks = cgi.client->ticks;
+
+  const float turn = fmodf(this->animated * PREVIEW_ANIMATE_TURN, 360.f);
+
+  const float deflections[CG_NUM_DEFLECTIONS] = {
+    [CG_DEFLECTION_ELEVATOR] = sinf(2.f * (float) M_PI * this->animated / PREVIEW_ANIMATE_ELEVATOR),
+    [CG_DEFLECTION_AILERON] = sinf(2.f * (float) M_PI * this->animated / PREVIEW_ANIMATE_AILERON),
+    [CG_DEFLECTION_RUDDER] = sinf(2.f * (float) M_PI * this->animated / PREVIEW_ANIMATE_RUDDER),
+  };
+
   Cg_AddAircraftPreview(scene, this->aircraft, this->livery, this->cockpit, origin, angles,
-                        this->still ? 0.f : fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
+                        this->still ? turn : fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f), turn, deflections);
 
   if (!this->daylight) {
 
@@ -434,6 +457,7 @@ static void reset(AircraftModelView *self) {
   self->focus = Vec3_Zero();
   self->pitch = PREVIEW_PITCH;
   self->zoom = 1.f;
+  self->animated = 0;
 }
 
 /**

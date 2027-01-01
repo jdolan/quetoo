@@ -1505,7 +1505,8 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
 /**
  * @see cg_aces.h
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller) {
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller,
+                           float wheels, const float deflections[CG_NUM_DEFLECTIONS]) {
 
   if (!Cg_LoadAircraftModel(index)) {
     return;
@@ -1532,7 +1533,11 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
   Cg_AddCrew(view, index, &e, NULL, livery);
 
   const CGameParts *parts = &aircraftMedia[index].parts;
-  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
+
+  float rolls[CG_MAX_PARTS];
+  for (int32_t i = 0; i < CG_MAX_PARTS; i++) {
+    rolls[i] = wheels;
+  }
 
   for (int32_t i = 0; i < parts->numParts; i++) {
     if (!aircraftMedia[index].partModels[i]) {
@@ -1542,7 +1547,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     RenderEntity part = e;
     part.model = aircraftMedia[index].partModels[i];
     Cg_ApplyModelSkin(livery, &part);
-    Cg_PartPose(parts, i, deflections, NULL, origin, angles, &part.origin, &part.angles);
+    Cg_PartPose(parts, i, deflections, rolls, origin, angles, &part.origin, &part.angles);
 
     cgi.AddEntity(view, &part);
   }

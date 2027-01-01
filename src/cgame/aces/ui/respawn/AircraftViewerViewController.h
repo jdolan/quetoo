@@ -83,9 +83,10 @@ struct AircraftViewerViewController {
 
   /**
    * @brief The Buttons that save the materials changed; that take the pilot out of the cockpit, or seat them; that
-   * look at the whole aircraft again; that turn it again; and that close the viewer.
+   * move the propellers, wheels and control surfaces, or stop them where they are; that look at the whole aircraft
+   * again, with those at rest; that turn it again; and that close the viewer.
    */
-  Button *save, *pilot, *reset, *turn, *close;
+  Button *save, *pilot, *animate, *reset, *turn, *close;
 };
 
 /**

@@ -155,9 +155,22 @@ struct AircraftModelView {
   bool cockpit;
 
   /**
-   * @brief Whether the propellers, and the rotary engines that turn with them, stand still.
+   * @brief Whether the propellers, and the rotary engines that turn with them, stand still, but as the
+   * aircraft is animated.
    */
   bool still;
+
+  /**
+   * @brief Whether the aircraft is animated: its propellers and wheels turn slowly, and its control surfaces
+   * move through their ranges. Once it is not, they stay where they are until the view is reset.
+   */
+  bool animating;
+
+  /**
+   * @brief For how long the aircraft has been animated, in milliseconds, and when the view was last drawn.
+   * @private
+   */
+  uint32_t animated, ticks;
 
   /**
    * @brief The framebuffer that the scene is exposed and tone mapped into, under the world's lighting.
@@ -193,7 +206,7 @@ struct AircraftModelViewInterface {
 
   /**
    * @fn void AircraftModelView::reset(AircraftModelView *self)
-   * @brief Looks at the whole of the aircraft again, from where the view first did.
+   * @brief Looks at the whole of the aircraft again, from where the view first did, with its moving parts at rest.
    * @memberof AircraftModelView
    */
   void (*reset)(AircraftModelView *self);

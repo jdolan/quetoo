@@ -529,8 +529,9 @@ static void dismiss(AircraftViewerViewController *self) {
 }
 
 /**
- * @brief ButtonDelegate for Pilot, which takes the pilot out of the cockpit and seats them again; for Reset, which
- * looks at the whole aircraft; for Turn, which turns it of itself again; and for Close.
+ * @brief ButtonDelegate for Save, which writes the materials changed; for Pilot, which takes the pilot out of the
+ * cockpit and seats them again; for Animate, which moves what moves of the aircraft, and stops it where it is; for
+ * Reset, which looks at the whole aircraft, with its moving parts at rest; for Turn, which turns it of itself again; and for Close.
  */
 static void didClickButton(Button *button) {
 
@@ -540,6 +541,9 @@ static void didClickButton(Button *button) {
     saveMaterials();
   } else if (button == this->pilot) {
     this->model->cockpit = !this->model->cockpit;
+  } else if (button == this->animate) {
+    this->model->animating = !this->model->animating;
+    $(this->animate->title, setText, this->model->animating ? "Stop" : "Animate");
   } else if (button == this->reset) {
     $(this->model, reset);
   } else if (button == this->turn) {
@@ -570,6 +574,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("specularity", &this->specularity),
     MakeOutlet("save", &this->save),
     MakeOutlet("pilot", &this->pilot),
+    MakeOutlet("animate", &this->animate),
     MakeOutlet("reset", &this->reset),
     MakeOutlet("turn", &this->turn),
     MakeOutlet("close", &this->close)
@@ -633,6 +638,9 @@ static void loadView(ViewController *self) {
 
   this->pilot->delegate.didClick = didClickButton;
   this->pilot->delegate.self = this;
+
+  this->animate->delegate.didClick = didClickButton;
+  this->animate->delegate.self = this;
 
   this->reset->delegate.didClick = didClickButton;
   this->reset->delegate.self = this;
