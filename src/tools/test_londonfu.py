@@ -67,7 +67,7 @@ class LondonTest(unittest.TestCase):
       londonfu.read_list(str(self.models / "far0.obj"))
 
   def test_the_list_holds_every_terrace_and_shed(self):
-    stood, houses, sheds = self.built
+    stood, houses, sheds, _ = self.built
     self.assertEqual(self.header, (londonfu.MAGIC, londonfu.VERSION))
     self.assertEqual(self.count, stood + sheds)
     self.assertEqual(len(self.records), self.count)

@@ -1346,6 +1346,10 @@ def add_arguments(p):
                                                          "its pixels, and --rail-margin more all round, are the railway's zone, whose leaves halve until the ground is "
                                                          "within --rail-tolerance of the heightmap's, down to --rail-finest, so that the brushes carry a graded bed, "
                                                          "which the --tolerance would not (`terrainfu railgrade`)")
+  p.add_argument("--quay", metavar="PNG", help="with --tolerance, the quay's mask (`terrainfu xcf` writes NAME-quay.png): the ground of it that a street's is painted over "
+                                               "(three quarters opaque or more) is a zone, as a railway's footprint is, down to --rail-finest and within --rail-tolerance, "
+                                               "so that the leaves lie fine along a basin's edge and it stands as a wall")
+  p.add_argument("--quay-margin", type=float, default=2.0, metavar="UNITS", help="how far beyond the quay's ground the leaves are fine (default 2)")
   p.add_argument("--rail-margin", type=float, default=6.0, metavar="UNITS", help="how far beyond the grading's footprint the leaves are fine (default 6, a leaf)")
   p.add_argument("--rail-tolerance", type=float, default=0.5, metavar="UNITS", help="how far the ground may stray from the heightmap's along a railway (default 0.5)")
   p.add_argument("--rail-finest", type=int, default=6, metavar="UNITS", help="the least a leaf halves to along a railway (default 6, about half a bed)")
@@ -1377,6 +1381,18 @@ def run(args) -> int:
         raise TerrainError(f"{args.rail_footprint}: {e}") from e
       zones = footprint_zones(mask, float(args.size[0]), args.rail_margin, args.rail_tolerance)
       zone_finest = args.rail_finest
+    if args.quay:
+      import numpy as np
+      from PIL import Image
+      Image.MAX_IMAGE_PIXELS = None
+      if args.tolerance is None:
+        raise TerrainError("--quay is a zone of the quadtree, which --tolerance lays")
+      try:
+        paved = np.asarray(Image.open(args.quay).convert("L")) >= 191
+      except OSError as e:
+        raise TerrainError(f"{args.quay}: {e}") from e
+      zones = (zones or []) + footprint_zones(paved, float(args.size[0]), args.quay_margin, args.rail_tolerance)
+      zone_finest = args.rail_finest if zone_finest is None else zone_finest
     spec = None
     if args.water:
       try:

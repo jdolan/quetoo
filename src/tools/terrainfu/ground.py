@@ -1451,7 +1451,7 @@ def unwindowed(preset: dict):
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
            garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
-           rails=None, coarse_front=False, fields_size=None, win=None, plan=None, measures=None):
+           rails=None, coarse_front=False, fields_size=None, win=None, plan=None, measures=None, cinders=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1862,6 +1862,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       # not the parks, which are woods, nor the roads and water, which are painted after
       inside = at_texels(paved, win)
       paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
+    if cinders is not None:
+      # the ground of a dock between its quay and its road: trodden cinders and earth, painted over the meadow, the woods and the city's ground, and under the roads and water
+      inside = at_texels(cinders, win)
+      if town is not None and getattr(town, "kept", None) is not None:
+        inside = inside * (1.0 - town.kept)  # not over the roofs and paving that the city painted
+      cinder = (np.array(preset["london"]["plots"]["earth"], dtype=np.float32) * 0.5 + np.asarray(preset.get("city", (176, 166, 146)), dtype=np.float32) * 0.5) / 255.0 * 0.9
+      for row in range(0, shape[0], 256):
+        band = slice(row, row + 256)
+        colour[band] += (cinder - colour[band]) * (inside[band] * 0.95)[..., None]
+      del inside
     if upland:
       woods_high = canopy * (1.0 - 0.7 * rock)
       if upland["leaf"]:
@@ -2140,6 +2150,8 @@ def add_arguments(p):
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
   p.add_argument("--survey", metavar="IMAGE",
                  help="the london preset's classes of the survey: its main roads, railways and open greens")
+  p.add_argument("--quay", metavar="PNG",
+                 help="a quay's mask, as `terrainfu xcf` writes NAME-quay.png: painted as a street is where it is three quarters opaque or more, and as trodden cinders from a quarter")
   p.add_argument("--houses", metavar="LIST",
                  help="the london preset's list of terraces, as londonfu writes it, whose yards and pavements it paints")
   p.add_argument("--map", help="the generated .map, whose buildings the preset paints yards, gardens and paddocks about")
@@ -2231,7 +2243,7 @@ class Inputs:
     """The arguments of `ground` for a preset."""
     return dict(heights=self.heights, terrain=self.terrain, size=self.size, z_range=self.z_range, pixels=self.pixels, preset=preset, seed=seed,
                 front=self.front, city=self.city, garden_city=self.garden_city, snowline=self.snowline, buildings=self.built, boxes=self.boxes,
-                survey=self.survey, houses=self.houses, roughness=self.roughness, road_widths=self.road_widths, rails=self.rails,
+                survey=self.survey, houses=self.houses, cinders=self.cinders, roughness=self.roughness, road_widths=self.road_widths, rails=self.rails,
                 coarse_front=self.coarse_front, fields_size=self.fields_size, measures=self.measures, **more)
 
 
@@ -2248,6 +2260,16 @@ def load_inputs(args) -> Inputs:
     map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
     belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], inp.terrain.shape[0])
     inp.terrain[..., 1] = np.maximum(inp.terrain[..., 1], belt)
+  inp.cinders = None
+  if getattr(args, "quay", None):
+    quay = load_gray(args.quay, GroundError).astype(np.float32)
+    if inp.terrain is not None:  # the quay is a street's ground, in the same cobbles
+      if quay.shape != inp.terrain.shape[:2]:
+        raise GroundError(f"{args.quay} is {quay.shape[1]} x {quay.shape[0]} pixels, and the terrain map {inp.terrain.shape[1]} x {inp.terrain.shape[0]}")
+      inp.terrain[..., 0] = np.maximum(inp.terrain[..., 0], np.where(quay >= 0.75, 1.0, 0.0).astype(np.float32))
+    inp.cinders = ((quay >= 0.25) & (quay < 0.75)).astype(np.float32)
+    if inp.terrain is not None:  # no wood grows on a quay or in a dock's yard
+      inp.terrain[..., 1] = np.where(quay >= 0.25, 0.0, inp.terrain[..., 1])
   if inp.terrain is not None and getattr(args, "bridges", None):
     # no road lies on the ground under a viaduct, which the deck carries: not painted, nor in the detail map
     from .bridges import BridgeError, read as read_bridges, viaduct_mask

@@ -105,7 +105,7 @@ def spill_group(grp, folder: str, index: int):
     return done[id(a)][1]
 
   inp = grp.inp
-  for name in ("heights", "terrain", "front", "city", "garden_city", "survey"):
+  for name in ("heights", "terrain", "front", "city", "garden_city", "survey", "cinders"):
     value = getattr(inp, name, None)
     if isinstance(value, np.ndarray):
       setattr(inp, name, once(value, name))
@@ -568,6 +568,7 @@ def main(argv):
 
   parser = argparse.ArgumentParser(prog="terrainfu tiles", description=main.__doc__)
   parser.add_argument("--tile", type=int, default=512, help="the tile's size in texels (default 512)")
+  parser.add_argument("--only", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="paint only the tiles that a box of the map's world units touches, for a look")
   parser.add_argument("--workers", type=int, default=0, help="the workers painting a group's tiles (default: the cores, less two for quemap)")
   head, *chunks = _split(argv)
   options = parser.parse_args(head)
@@ -579,6 +580,15 @@ def main(argv):
   if not jobs:
     parser.error("no pictures: put each picture's `terrainfu ground` arguments after a `--`")
   workers = options.workers or max(1, (os.cpu_count() or 4) - 2)
+  if options.only:
+    x0, y0, x1, y1 = options.only
+    half = jobs[0].size[0] / 2
+    every = tiles_of
+
+    def touching(pixels, tile):
+      per = jobs[0].size[0] / pixels
+      return [t for t in every(pixels, tile) if t[2] * per - half <= x1 and t[3] * per - half >= x0 and half - t[1] * per <= y1 and half - t[0] * per >= y0]
+    globals()["tiles_of"] = touching
 
   def written(path):
     print(f"written {path}", flush=True)
