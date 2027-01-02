@@ -19,6 +19,8 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   def timed(name, make):
     began = time.time()
     out = make()
+    from .tiled import release_memory
+    release_memory()  # what the step held in passing is given back to the system, or the next step's peak stands on top of it
     if notes:
       notes(name, time.time() - began)
     return out
