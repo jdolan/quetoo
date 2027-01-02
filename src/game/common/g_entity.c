@@ -873,9 +873,9 @@ static void G_worldspawn_Music(void) {
  frag_limit : The frag limit; unset, 30.
  capture_limit : The capture limit, in CTF; unset, 8.
  time_limit : The time limit in minutes; unset, 20, or 10 in a duel.
- rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour, and overcasts the sky.
- snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard, and overcasts the sky.
- ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest, and overcasts the sky.
+ rain : How hard it rains, from 0, not at all, through 1, a downpour, to 3, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour, and overcasts the sky.
+ snow : How hard it snows, from 0, not at all, through 1, a blizzard, to 3, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard, and overcasts the sky.
+ ash : How thickly ash falls, from 0, not at all, through 1, as from a burning city, to 3, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at 1, and overcasts the sky.
  time : The time of day, the local solar time as HH:MM in 24 hours, as g_time. Unset, the light_sun stands where the map aims it, and the sky is as it is painted. Set, the sun is where the map aims it at that time, and drawn in the sky, and the day turns it along its path from there, reddening and dimming toward dusk, and setting at night, when the moon lights the level through the light_sun.
  season : The season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : The rate at which the day passes, as a multiple of the real day's, through the night and into the next day, and 0 to hold it, as g_timeRate; unset, 1.

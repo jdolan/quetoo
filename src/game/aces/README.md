@@ -504,9 +504,9 @@ players do. It is set as the wind is, and `default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
-| `g_rain` | `rain` | How hard it rains, from `0`, not at all, to `1`, a downpour |
-| `g_snow` | `snow` | How hard it snows, from `0`, not at all, to `1`, a blizzard |
-| `g_ash` | `ash` | How thickly ash falls, from `0`, not at all, to `1`, as from a burning city |
+| `g_rain` | `rain` | How hard it rains, from `0`, not at all, through `1`, a downpour, to `3` |
+| `g_snow` | `snow` | How hard it snows, from `0`, not at all, through `1`, a blizzard, to `3` |
+| `g_ash` | `ash` | How thickly ash falls, from `0`, not at all, through `1`, as from a burning city, to `3` |
 
 ### Clouds
 

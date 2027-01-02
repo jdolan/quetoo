@@ -407,11 +407,18 @@ WeatherPrecipitation Weather_ParsePrecipitation(const char *string) {
     sscanf(string, "%f %f %f", &precipitation.rain, &precipitation.snow, &precipitation.ash);
   }
 
-  precipitation.rain = Clampf01(precipitation.rain);
-  precipitation.snow = Clampf01(precipitation.snow);
-  precipitation.ash = Clampf01(precipitation.ash);
+  precipitation.rain = Weather_ClampIntensity(precipitation.rain);
+  precipitation.snow = Weather_ClampIntensity(precipitation.snow);
+  precipitation.ash = Weather_ClampIntensity(precipitation.ash);
 
   return precipitation;
+}
+
+/**
+ * @see bg_weather.h
+ */
+float Weather_ClampIntensity(float intensity) {
+  return Clampf(intensity, 0.f, WEATHER_MAX_INTENSITY);
 }
 
 /**
@@ -455,4 +462,57 @@ float Weather_Overcast(const WeatherPrecipitation *precipitation) {
   }
 
   return Clampf01(.5f + .5f * intensity);
+}
+
+/**
+ * @brief The most roofs above one another that a vertical is traced through to find its sky.
+ */
+#define WEATHER_SKY_ROOFS 4
+
+/**
+ * @see bg_weather.h
+ */
+bool Weather_TraceSky(WeatherTrace Trace, const Vec3 point, const Box3 bounds, float step, float *sky, float *ground) {
+
+  const float top = bounds.maxs.z + 1.f, bottom = bounds.mins.z - 1.f;
+
+  Vec3 from = MakeVec3(point.x, point.y, Clampf(point.z, bottom, top));
+  const Vec3 above = MakeVec3(point.x, point.y, top);
+  bool open = false;
+
+  for (int32_t i = 0; i < WEATHER_SKY_ROOFS && !open; i++) {
+    const CollisionTrace tr = Trace(from, above, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+
+    if (tr.allSolid) {
+      return false;
+    }
+
+    // nothing above: an open world, unless the trace left a roof, or the world's hull, for its outside
+    if (tr.fraction == 1.f && (tr.startSolid || i)) {
+      return false;
+    }
+
+    // or a roof: the sky may be above it, so look again from within it
+    open = tr.fraction == 1.f || (tr.surface & SURF_SKY);
+    from.z = open ? tr.end.z : tr.end.z + step;
+  }
+
+  if (!open) {
+    return false;
+  }
+
+  // the trace down ignores a brush that it starts in, so where a roof meets the sky, and the sky is
+  // found from within the roof, it would run on through the roof to the floor of the room beneath it
+  const CollisionTrace tr = Trace(from, MakeVec3(point.x, point.y, bottom), Box3_Zero(), 0,
+                                  CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+
+  // and nothing falls where there is nothing to fall on, as outside the world's hull
+  if (tr.startSolid || tr.fraction == 1.f) {
+    return false;
+  }
+
+  *sky = from.z;
+  *ground = tr.end.z;
+
+  return true;
 }

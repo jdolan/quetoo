@@ -49,6 +49,11 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The ash, seen from the air by day, is soot against the sky, which darkens it.
+ */
+#define CG_ASH_DARKENS 1
+
+/**
  * @brief The picture behind the update screen, in place of Quetoo's hero images.
  */
 #define GAME_UPDATE_BACKGROUND "ui/updating.jpg"

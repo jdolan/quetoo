@@ -40,15 +40,15 @@ enum { PRECIPITATION_RAIN, PRECIPITATION_SNOW, PRECIPITATION_ASH, NUM_PRECIPITAT
 static GameWeatherSetting precipitationSettings[NUM_PRECIPITATION_SETTINGS] = {
   [PRECIPITATION_RAIN] = {
     .name = "g_rain", .key = "rain",
-    .help = "How hard it rains, from 0, not at all, to 1, a downpour. \"default\" defers to the level, else 0.",
+    .help = "How hard it rains, from 0, not at all, through 1, a downpour, to 3. \"default\" defers to the level, else 0.",
   },
   [PRECIPITATION_SNOW] = {
     .name = "g_snow", .key = "snow",
-    .help = "How hard it snows, from 0, not at all, to 1, a blizzard. \"default\" defers to the level, else 0.",
+    .help = "How hard it snows, from 0, not at all, through 1, a blizzard, to 3. \"default\" defers to the level, else 0.",
   },
   [PRECIPITATION_ASH] = {
     .name = "g_ash", .key = "ash",
-    .help = "How thickly ash falls, from 0, not at all, to 1, as from a burning city. \"default\" defers to the level, else 0.",
+    .help = "How thickly ash falls, from 0, not at all, through 1, as from a burning city, to 3. \"default\" defers to the level, else 0.",
   },
 };
 
@@ -169,9 +169,9 @@ const WeatherSun *G_Sun(void) {
 static void G_PublishPrecipitation(void) {
 
   precipitation = (WeatherPrecipitation) {
-    .rain = Clampf01(precipitationSettings[PRECIPITATION_RAIN].value),
-    .snow = Clampf01(precipitationSettings[PRECIPITATION_SNOW].value),
-    .ash = Clampf01(precipitationSettings[PRECIPITATION_ASH].value),
+    .rain = Weather_ClampIntensity(precipitationSettings[PRECIPITATION_RAIN].value),
+    .snow = Weather_ClampIntensity(precipitationSettings[PRECIPITATION_SNOW].value),
+    .ash = Weather_ClampIntensity(precipitationSettings[PRECIPITATION_ASH].value),
   };
 
   gi.SetConfigString(CS_PRECIPITATION, va(WEATHER_PRECIPITATION_FORMAT, precipitation.rain, precipitation.snow, precipitation.ash));
