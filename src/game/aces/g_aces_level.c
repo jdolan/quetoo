@@ -547,8 +547,8 @@ bool G_CheckCvars_Aces(void) {
  time_rate : The rate at which the day passes, as a multiple of the real day's, through the night and into the next day, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : The latitude, in degrees north, at which the sun is placed; unset, 50, the Somme's.
  moon : The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, as g_moon; unset, the phase of the season's day, by the lunar calendar of 1918. It is drawn in the sky in its phase, and lights the night through the light_sun, by its phase and its height.
- rain : How hard it rains over the whole level, from 0, not at all, through 1, a downpour, to 3, which hides the distance beyond 1.2 km, as g_rain; unset, 0.
- snow : How hard it snows over the whole level, from 0, not at all, through 1, a blizzard, to 3, which hides the distance beyond 400 m, as g_snow; unset, 0.
+ rain : How hard it rains over the whole level, from 0, not at all, through 1, a downpour, to 3, which hides the distance beyond 1.2 km at 1, as g_rain; unset, 0.
+ snow : How hard it snows over the whole level, from 0, not at all, through 1, a blizzard, to 3, which hides the distance beyond 400 m at 1, as g_snow; unset, 0.
  ash : How thickly ash falls over the whole level, from 0, not at all, through 1, as from a burning city, to 3, which hides the distance beyond 600 m at 1, as g_ash; unset, 0.
  clouds : The share of the level that banks of cumulus cover, from 0, none, to 1, all of it, which pilots may hide in, as g_clouds; unset, 0.
  cloud_base : The altitude of the clouds' flat bases, in metres, as the altimeter reads it, as g_cloudBase; unset, 1500.
