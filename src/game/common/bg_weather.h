@@ -22,6 +22,7 @@
 #pragma once
 
 #include "shared/shared.h"
+#include "collision/cm_types.h"
 
 /**
  * @file
@@ -268,9 +269,15 @@ WeatherSun Weather_ParseSun(const char *string);
 #define WEATHER_ASH_VISIBILITY 600.f
 
 /**
+ * @brief The heaviest that each of the precipitation's falls may be: 1 is a downpour, a blizzard or the
+ * ash of a burning city, and as many times that fall as the intensity has beyond it.
+ */
+#define WEATHER_MAX_INTENSITY 3.f
+
+/**
  * @brief The precipitation, which the server publishes in `CS_PRECIPITATION`: how hard it rains, how
- * hard it snows and how thickly ash falls, each from 0, none, to 1, a downpour, a blizzard, or the
- * ash of a burning city. Rain and snow together are sleet.
+ * hard it snows and how thickly ash falls, each from 0, none, through 1, a downpour, a blizzard, or the
+ * ash of a burning city, to `WEATHER_MAX_INTENSITY`. Rain and snow together are sleet.
  */
 typedef struct {
   float rain;
@@ -284,13 +291,18 @@ typedef struct {
 #define WEATHER_PRECIPITATION_FORMAT "%g %g %g"
 
 /**
- * @return The heaviest of the precipitation's falls, from 0, none, to 1.
+ * @return The intensity, held to 0 to `WEATHER_MAX_INTENSITY`.
+ */
+float Weather_ClampIntensity(float intensity);
+
+/**
+ * @return The heaviest of the precipitation's falls, from 0, none, to `WEATHER_MAX_INTENSITY`.
  */
 float Weather_Intensity(const WeatherPrecipitation *precipitation);
 
 /**
  * @return The precipitation that `CS_PRECIPITATION` holds, none where it holds nothing, each of its
- * intensities held to 0 to 1.
+ * intensities held to 0 to `WEATHER_MAX_INTENSITY`.
  */
 WeatherPrecipitation Weather_ParsePrecipitation(const char *string);
 
@@ -302,6 +314,27 @@ float Weather_Visibility(const WeatherPrecipitation *precipitation);
 
 /**
  * @return How overcast the sky is, from 0 to 1, with the precipitation: half, in the lightest of it,
- * which falls from a cloud deck, to all of it in a downpour, a blizzard or the thickest ash.
+ * which falls from a cloud deck, to all of it in a downpour, a blizzard or the ash of a
+ * burning city, or in anything heavier.
  */
 float Weather_Overcast(const WeatherPrecipitation *precipitation);
+
+/**
+ * @brief A trace against the world alone, as `gi.BoxTrace` and `cgi.BoxTrace` are.
+ */
+typedef CollisionTrace (*WeatherTrace)(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents);
+
+/**
+ * @brief Finds the span of the vertical through the point in which the precipitation falls: from the
+ * sky above it, past any roof between them, down to the first surface beneath the sky, or the water.
+ * @param Trace The trace.
+ * @param point The point, in world units.
+ * @param bounds The world's bounds.
+ * @param step How far into a roof to look again, for what is above it.
+ * @param sky The height of the sky, if it is open.
+ * @param ground The height of what the precipitation lands on, if the sky is open.
+ * @return True if the sky is open above the vertical. It is not where there is none above, as outside
+ * the world, where there is nothing beneath it to fall on, or where a roof meets the sky, as where one
+ * sky brush lies over several openings and over the ceiling between them.
+ */
+bool Weather_TraceSky(WeatherTrace Trace, const Vec3 point, const Box3 bounds, float step, float *sky, float *ground);

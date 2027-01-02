@@ -473,7 +473,8 @@ check_weather_CFLAGS = \
 	-I$(top_srcdir)/src/game/common \
 	$(TESTS_CFLAGS)
 check_weather_LDADD = \
-	$(TESTS_LIBS)
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_winding_SOURCES = \
 	check_winding.c

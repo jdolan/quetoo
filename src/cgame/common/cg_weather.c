@@ -120,7 +120,16 @@ static const Vec3 snowFog = { { .82f, .84f, .88f } };
 static const Vec3 ashFog = { { .46f, .43f, .40f } };
 
 /**
- * @brief The color that a flake of ash darkens what is behind it by.
+ * @brief Whether ash only darkens what is behind it, as soot does against a bright sky: a module whose
+ * ash falls by day, out of doors, may define it to 1 in its `g_types.h`. Before the dark, as on most of
+ * a map lit by lamps, or at night, there is nothing to darken, and such ash isn't seen.
+ */
+#ifndef CG_ASH_DARKENS
+#define CG_ASH_DARKENS 0
+#endif
+
+/**
+ * @brief The color that a flake of ash darkens what is behind it by, where `CG_ASH_DARKENS`.
  */
 static const Vec3 ashColor = { { .34f, .32f, .3f } };
 
@@ -173,17 +182,12 @@ static CGameSkyMask coarseMask = { .width = 2.f, .radius = 40.f };
 #define CG_SKY_MASK_BUDGET 256
 
 /**
- * @brief The most roofs above one another that a column is traced through to find its sky.
- */
-#define CG_SKY_MASK_ROOFS 4
-
-/**
  * @brief How far, in metres, into a roof a column's trace starts again, to find what is above it.
  */
 #define CG_SKY_MASK_STEP .05f
 
 /**
- * @brief The rings that rain splashes where it lands, per square metre each second in a downpour,
+ * @brief The rings that rain splashes where it lands, per square metre each second at an intensity of 1,
  * within the radius, in metres, about the eye.
  */
 #define CG_RAIN_SPLASHES 1.5f
@@ -861,66 +865,20 @@ static void Cg_TurnSun(void) {
 }
 
 /**
- * @brief Traces the column, to find the sky above it, and the first surface beneath the sky. From the
- * eye's height in it, the column is traced up, through any roof, to the sky; and then down from the
- * sky to the floor, or the water, which the precipitation falls on. A column that finds no sky above,
- * as beneath the world's roof, or within it, or nothing beneath, as outside the world, holds none,
- * and nothing falls in it.
+ * @brief Traces the column at its middle, from the eye's height in it, to find the sky above it and the
+ * first surface beneath the sky. Where the sky is not open above it, nothing falls in it.
  */
 static void Cg_TraceSkyColumn(CGameSkyColumn *column, int32_t x, int32_t y, float width) {
 
-  const Box3 bounds = cgi.Bsp()->models[0].bounds;
-  const float top = bounds.maxs.z + 1.f, bottom = bounds.mins.z - 1.f;
-  const float step = CG_SKY_MASK_STEP * cgameUnitsPerMetre;
-
-  const float cx = (x + .5f) * width, cy = (y + .5f) * width;
-
   *column = (CGameSkyColumn) { .x = x, .y = y };
 
-  float z = Clampf(cgi.view->origin.z, bottom, top);
-  float sky = 0.f;
-  bool open = false;
+  const Vec3 point = MakeVec3((x + .5f) * width, (y + .5f) * width, cgi.view->origin.z);
 
-  for (int32_t i = 0; i < CG_SKY_MASK_ROOFS; i++) {
-    const CollisionTrace tr = cgi.BoxTrace(MakeVec3(cx, cy, z), MakeVec3(cx, cy, top), Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-
-    if (tr.allSolid) {
-      return;
-    }
-
-    // nothing above: an open world, unless the trace left a roof, or the world's hull, for its outside
-    if (tr.fraction == 1.f) {
-      if (tr.startSolid || i) {
-        return;
-      }
-      sky = top;
-      open = true;
-      break;
-    }
-
-    if (tr.surface & SURF_SKY) {
-      sky = tr.end.z;
-      open = true;
-      break;
-    }
-
-    // a roof: the sky may be above it, so look again from within it
-    z = tr.end.z + step;
+  float sky, floor;
+  if (Weather_TraceSky(cgi.BoxTrace, point, cgi.Bsp()->models[0].bounds, CG_SKY_MASK_STEP * cgameUnitsPerMetre, &sky, &floor)) {
+    column->sky = sky;
+    column->floor = floor;
   }
-
-  if (!open) {
-    return;
-  }
-
-  // and nothing falls where there is nothing to fall on, as outside the world's hull
-  const CollisionTrace tr = cgi.BoxTrace(MakeVec3(cx, cy, sky), MakeVec3(cx, cy, bottom), Box3_Zero(), 0,
-                                         CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
-  if (tr.allSolid || tr.fraction == 1.f) {
-    return;
-  }
-
-  column->sky = sky;
-  column->floor = tr.end.z;
 }
 
 /**
@@ -1223,32 +1181,42 @@ static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float
 }
 
 /**
- * @brief Adds a flake of ash at the point, turned by its tumble: a billboard of the ash sprite, which
- * darkens what is behind it, as soot does. Too small to see far off, it is widened there to a pixel or
- * so, and thinned as much.
+ * @brief Adds a flake of ash at the point, turned by its tumble, as much as its fade: a billboard of the
+ * ash sprite. Too small to see far off, it is widened there to a pixel or so, and thinned as much.
+ * @details It covers what is behind it, lit as the fog is, so that it is pale before the dark and dark
+ * before a bright sky. Where `CG_ASH_DARKENS`, it only darkens what is behind it, as soot does.
  */
-static void Cg_AddAsh(const Vec3 point, float width, float rotation, const Vec3 color) {
+static void Cg_AddAsh(const Vec3 point, float width, float rotation, const Vec3 color, float fade) {
 
   const float distance = Vec3_Distance(cgi.view->origin, point);
   const float wide = Maxf(width, distance * .0012f);
 
-  cgi.AddSprite(cgi.view, &(RenderSprite) {
+  RenderSprite ash = {
     .origin = point,
     .size = wide,
     .media = (RenderMedia *) cgameMedia.sprites.ash,
     .rotation = rotation,
-    .color = Vec3_Mix(Vec3_One(), color, width / wide),
-    .flags = SPRITE_DARKEN,
-  });
+  };
+
+  if (CG_ASH_DARKENS) {
+    ash.color = Vec3_Mix(Vec3_One(), Vec3_Mix(Vec3_One(), color, fade), width / wide);
+    ash.flags = SPRITE_DARKEN;
+  } else {
+    ash.color = color;
+    ash.opacity = fade * width / wide;
+    ash.flags = SPRITE_BLEND;
+  }
+
+  cgi.AddSprite(cgi.view, &ash);
 }
 
 /**
  * @brief Adds the drops or flakes of one layer of a precipitation about the eye: those of the cells
  * within its radius, and beyond the layer within it, of the grid that falls at its speed and drifts
- * with the wind, each cell holding one with the chance of the intensity. Snow and ash sway as they
- * fall, and ash tumbles.
+ * with the wind, each cell holding one with the chance of the intensity, by the seed. Snow and ash
+ * sway as they fall, and ash tumbles.
  */
-static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t index, float intensity, const Vec3 color) {
+static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t index, uint32_t seed, float intensity, const Vec3 color) {
 
   const float metre = cgameUnitsPerMetre;
 
@@ -1256,7 +1224,6 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
   const float radius = layer->radius * metre, cell = layer->cell * metre, width = layer->width * metre;
   const float inner = index ? kind->layers[index - 1].radius * metre : 0.f;
   const float speed = kind->speed * metre, sway = kind->sway * metre;
-  const uint32_t seed = kind->seed + index * 16;
 
   const Vec3 eye = cgi.view->origin;
   const Vec3 wind = module.wind;
@@ -1323,7 +1290,7 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
 
         if (kind == &ash) {
           const float rotation = phase + (float) fmod(t * (Cg_CellHash(x, y, z, seed + 5) - .5) * 4.0, 2.0 * M_PI);
-          Cg_AddAsh(Vec3_Add(eye, point), width, rotation, Vec3_Mix(Vec3_One(), color, fade));
+          Cg_AddAsh(Vec3_Add(eye, point), width, rotation, color, fade);
         } else {
           const RenderAtlasImage *dot = kind == &snow ? cgameMedia.sprites.snow : cgameMedia.sprites.particle;
           Cg_AddDrop(Vec3_Add(eye, point), Vec3_Subtract(velocity, module.eyeVelocity), width, speed, Vec3_Scale(color, fade), dot, phase);
@@ -1334,7 +1301,8 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
 }
 
 /**
- * @brief Adds a precipitation about the eye, in each of its layers.
+ * @brief Adds a precipitation about the eye, in each of its layers: a cell holds no more than one drop
+ * or flake, so an intensity above 1 falls in as many grids as it takes, each of a seed of its own.
  */
 static void Cg_AddPrecipitation(const CGamePrecipitationKind *kind, float intensity, const Vec3 color) {
 
@@ -1343,7 +1311,9 @@ static void Cg_AddPrecipitation(const CGamePrecipitationKind *kind, float intens
   }
 
   for (int32_t i = 0; i < (int32_t) lengthof(kind->layers); i++) {
-    Cg_AddPrecipitationLayer(kind, i, intensity, color);
+    for (int32_t j = 0; j < intensity; j++) {
+      Cg_AddPrecipitationLayer(kind, i, kind->seed + i * 16 + j * 256, intensity - j, color);
+    }
   }
 }
 
@@ -1400,7 +1370,7 @@ void Cg_AddWeather(void) {
 
   Cg_AddPrecipitation(&rain, p->rain, Vec3_Scale(light, .8f));
   Cg_AddPrecipitation(&snow, p->snow, Vec3_Scale(light, .9f));
-  Cg_AddPrecipitation(&ash, p->ash, ashColor);
+  Cg_AddPrecipitation(&ash, p->ash, CG_ASH_DARKENS ? ashColor : light);
 
   if (p->rain > 0.f) {
     Cg_AddSplashes(p->rain, Vec3_Scale(light, .8f));

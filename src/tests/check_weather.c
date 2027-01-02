@@ -19,9 +19,12 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  */
 
-#include <check.h>
+#include "tests.h"
+#include "collision/cm_local.h"
 
 #include "bg_weather.h"
+
+Quetoo quetoo;
 
 /**
  * @file
@@ -383,7 +386,7 @@ START_TEST(check_Weather_Precipitation) {
   const WeatherPrecipitation blizzard = Weather_ParsePrecipitation("0 1");
   const WeatherPrecipitation sleet = Weather_ParsePrecipitation("0.5 0.5");
   const WeatherPrecipitation rain = Weather_ParsePrecipitation("0.5 0");
-  const WeatherPrecipitation excess = Weather_ParsePrecipitation("3 -1 2");
+  const WeatherPrecipitation excess = Weather_ParsePrecipitation("9 -1 2");
   const WeatherPrecipitation ash = Weather_ParsePrecipitation("0 0 1");
   const WeatherPrecipitation lightAsh = Weather_ParsePrecipitation("0 0 0.25");
   const WeatherPrecipitation two = Weather_ParsePrecipitation("0.5 0.25");
@@ -399,9 +402,13 @@ START_TEST(check_Weather_Precipitation) {
   ck_assert_float_eq_tol(Weather_Visibility(&blizzard), 400.f, 10.f);
   ck_assert_float_lt(Weather_Visibility(&sleet), Weather_Visibility(&rain));
 
-  ck_assert_float_eq(excess.rain, 1.f);
+  // heavier than a downpour, up to a limit, hides more of the distance, and overcasts the sky no more
+  ck_assert_float_eq(excess.rain, WEATHER_MAX_INTENSITY);
   ck_assert_float_eq(excess.snow, 0.f);
-  ck_assert_float_eq(excess.ash, 1.f);
+  ck_assert_float_eq(excess.ash, 2.f);
+  ck_assert_float_lt(Weather_Visibility(&excess), Weather_Visibility(&downpour));
+  ck_assert_float_gt(Weather_Visibility(&excess), 100.f);
+  ck_assert_float_eq(Weather_Overcast(&excess), 1.f);
 
   // a string of two, as aces's servers sent before the ash, falls no ash
   ck_assert_float_eq(two.rain, .5f);
@@ -422,6 +429,109 @@ START_TEST(check_Weather_Precipitation) {
 } END_TEST
 
 /**
+ * @brief A box of the world that `Test_BoxTrace` traces against.
+ */
+typedef struct {
+  Box3 bounds;
+  int32_t contents, surface;
+} TestBox;
+
+static const TestBox *boxes;
+static size_t numBoxes;
+
+/**
+ * @brief Traces against the boxes, each a brush, clipped as the collision library clips the world's.
+ */
+static CollisionTrace Test_BoxTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+  bool startSolid = false;
+
+  for (size_t i = 0; i < numBoxes; i++) {
+    if (!(boxes[i].contents & contents)) {
+      continue;
+    }
+
+    CollisionPlane planes[6];
+    CollisionBrushSide sides[6];
+    for (int32_t j = 0; j < 6; j++) {
+      Vec3 normal = Vec3_Zero();
+      normal.xyz[j / 2] = j & 1 ? -1.f : 1.f;
+      planes[j] = Cm_Plane(normal, j & 1 ? -boxes[i].bounds.mins.xyz[j / 2] : boxes[i].bounds.maxs.xyz[j / 2]);
+      sides[j] = (CollisionBrushSide) { .plane = &planes[j], .contents = boxes[i].contents, .surface = boxes[i].surface };
+    }
+
+    const CollisionBrush brush = {
+      .contents = boxes[i].contents, .brushSides = sides, .numBrushSides = lengthof(sides), .bounds = boxes[i].bounds,
+    };
+
+    const CollisionTrace tr = Cm_TraceToBrush(start, end, &brush);
+    startSolid |= tr.startSolid;
+
+    if (tr.allSolid) {
+      return tr;
+    }
+
+    if (tr.fraction < trace.fraction) {
+      trace = tr;
+    }
+  }
+
+  trace.startSolid = startSolid;
+  return trace;
+}
+
+/**
+ * @brief Rain falls only where the sky is open above. One sky brush lies over a room, and meets its
+ * ceiling, which has an opening: it rains through the opening, to the floor or the pool, and not
+ * beneath the ceiling. Where the sky is higher than the roof, it rains on the roof.
+ */
+START_TEST(check_Weather_TraceSky) {
+
+  const Box3 bounds = MakeBox3(MakeVec3(-512.f, -512.f, -16.f), MakeVec3(512.f, 512.f, 304.f));
+
+  const TestBox world[] = {
+    { MakeBox3(MakeVec3(-512.f, -512.f, -16.f), MakeVec3(512.f, 512.f, 0.f)), CONTENTS_SOLID, 0 },
+    { MakeBox3(MakeVec3(-512.f, -512.f, 272.f), MakeVec3(256.f, 512.f, 304.f)), CONTENTS_SOLID, SURF_SKY },
+    { MakeBox3(MakeVec3(-512.f, -512.f, 256.f), MakeVec3(-64.f, 512.f, 272.f)), CONTENTS_SOLID, 0 }, // a ceiling
+    { MakeBox3(MakeVec3(64.f, -512.f, 256.f), MakeVec3(128.f, 512.f, 272.f)), CONTENTS_SOLID, 0 }, // and across the opening
+    { MakeBox3(MakeVec3(128.f, -512.f, 128.f), MakeVec3(192.f, 512.f, 144.f)), CONTENTS_SOLID, 0 }, // a roof, lower than the sky
+    { MakeBox3(MakeVec3(0.f, -512.f, 0.f), MakeVec3(64.f, 512.f, 32.f)), CONTENTS_WATER, 0 },
+    { MakeBox3(MakeVec3(256.f, -512.f, 256.f), MakeVec3(512.f, 512.f, 304.f)), CONTENTS_SOLID, 0 }, // no sky at all
+  };
+
+  boxes = world;
+  numBoxes = lengthof(world);
+  collisionBsp.traceEpsilon = TRACE_EPSILON; // as a map sets it as it loads
+
+  const struct {
+    float x, z;
+    bool open;
+    float ground;
+  } points[] = {
+    { -32.f, 48.f, true, 0.f },
+    { 32.f, 48.f, true, 32.f },
+    { -256.f, 48.f, false, 0.f },
+    { 96.f, 48.f, false, 0.f },
+    { 160.f, 48.f, true, 144.f },
+    { 160.f, 200.f, true, 144.f },
+    { 224.f, 48.f, true, 0.f },
+    { 384.f, 48.f, false, 0.f },
+  };
+
+  for (size_t i = 0; i < lengthof(points); i++) {
+    float sky, ground;
+    const bool open = Weather_TraceSky(Test_BoxTrace, MakeVec3(points[i].x, 0.f, points[i].z), bounds, 2.f, &sky, &ground);
+
+    ck_assert_msg(open == points[i].open, "x %g: open %d", points[i].x, open);
+    if (open) {
+      ck_assert_float_eq_tol(sky, 272.f, .2f);
+      ck_assert_float_eq_tol(ground, points[i].ground, .2f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -434,6 +544,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Weather_Moon);
   tcase_add_test(tcase, check_Weather_AnchorSun);
   tcase_add_test(tcase, check_Weather_Precipitation);
+  tcase_add_test(tcase, check_Weather_TraceSky);
 
   Suite *suite = suite_create("check_weather");
   suite_add_tcase(suite, tcase);
