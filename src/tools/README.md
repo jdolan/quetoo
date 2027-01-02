@@ -64,6 +64,9 @@ what they cannot find there.
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
 - `bridgefu.py`: stand the decks that carry a map's roads over its rivers, from its bridges file
+- `buildingfu.py`: draw the warehouses, works and public buildings of a city, and the sheet of walls and roofs they wear
+- `docksfu.py`: say where a city's docks are, and stand warehouses and works along their water; londonfu's `--docks` uses it
+- `quayfu.py`: add the dock layers to a map's XCF: straight basins, their quays and the roads cleared for them
 - `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools, and the `-i` and `-o` of
