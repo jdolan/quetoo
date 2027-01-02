@@ -1720,12 +1720,13 @@ class GroundTest(unittest.TestCase):
     size, pixels = (200.0, 200.0), 200
     whole = london.plots(data, size, pixels)
     self.assertGreater(int((whole > 0).sum()), 0)
-    for rows, cols in (((0, 70), (0, 200)), ((70, 200), (30, 160)), ((100, 130), (90, 110))):
-      part = london.plots(data, size, pixels, Window(pixels, rows, cols))
-      # a polygon's edge, at a tie of the rasterizer's rounding, may fall a pixel either way once its coordinates are shifted into a window: a few of the texels of a few
-      # polygons; the painted pictures, of millions, are equal byte for byte all the same
-      held = whole[rows[0]:rows[1], cols[0]:cols[1]]
-      self.assertLess(float((part != held).mean()), 0.002)
+    # a tile is painted with a halo, as `tiled` does: a polygon that leaves the canvas is rasterized as it is clipped, so that the canvas's own edge rows are not the
+    # whole's, and the halo holds them
+    halo = 80
+    for rows, cols in (((0, 70), (0, 200)), ((70, 130), (30, 160)), ((100, 130), (90, 110))):
+      window = Window.around(pixels, rows, cols, halo)
+      part = london.plots(data, size, pixels, window)[rows[0] - window.r0:rows[1] - window.r0, cols[0] - window.c0:cols[1] - window.c0]
+      np.testing.assert_array_equal(part, whole[rows[0]:rows[1], cols[0]:cols[1]])
 
   def test_the_maps_presets_deepen_the_earth_by_season_and_winter_does_not(self):
     for name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
