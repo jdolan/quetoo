@@ -134,6 +134,12 @@ static const Vec3 ashFog = { { .46f, .43f, .40f } };
 static const Vec3 ashColor = { { .34f, .32f, .3f } };
 
 /**
+ * @brief How much paler a flake of ash is than the fog that the ash makes, which is a dark gray, so
+ * that a flake is seen before it.
+ */
+#define CG_ASH_PALE 2.5f
+
+/**
  * @brief The height, in metres, over which the precipitation's haze thins by a factor of e above the
  * height that it falls from, and the overcast it falls from clears as the eye climbs above it: so
  * that the haze has no top to be seen, from beneath or from above.
@@ -1183,8 +1189,9 @@ static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float
 /**
  * @brief Adds a flake of ash at the point, turned by its tumble, as much as its fade: a billboard of the
  * ash sprite. Too small to see far off, it is widened there to a pixel or so, and thinned as much.
- * @details It covers what is behind it, lit as the fog is, so that it is pale before the dark and dark
- * before a bright sky. Where `CG_ASH_DARKENS`, it only darkens what is behind it, as soot does.
+ * @details It covers what is behind it, lit as the fog is, so that it is pale before the dark, and little
+ * seen before the ash's own gray sky. Where `CG_ASH_DARKENS`, it only darkens what is behind it, as soot
+ * does.
  */
 static void Cg_AddAsh(const Vec3 point, float width, float rotation, const Vec3 color, float fade) {
 
@@ -1255,6 +1262,11 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
           (float) ((y + Cg_CellHash(x, y, z, seed + 2)) * cell - frame[1]),
           (float) ((z + Cg_CellHash(x, y, z, seed + 3)) * cell - frame[2])
         );
+
+        // most of a cube's corners lie beyond the radius, and no sway brings them within it
+        if (Vec3_Length(point) > radius + 1.5f * sway) {
+          continue;
+        }
 
         Vec3 velocity = fall;
         float phase = 0.f;
@@ -1370,7 +1382,7 @@ void Cg_AddWeather(void) {
 
   Cg_AddPrecipitation(&rain, p->rain, Vec3_Scale(light, .8f));
   Cg_AddPrecipitation(&snow, p->snow, Vec3_Scale(light, .9f));
-  Cg_AddPrecipitation(&ash, p->ash, CG_ASH_DARKENS ? ashColor : light);
+  Cg_AddPrecipitation(&ash, p->ash, CG_ASH_DARKENS ? ashColor : Vec3_Scale(light, CG_ASH_PALE));
 
   if (p->rain > 0.f) {
     Cg_AddSplashes(p->rain, Vec3_Scale(light, .8f));
