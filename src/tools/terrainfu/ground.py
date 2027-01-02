@@ -1783,15 +1783,6 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
         country.braids(colour, bed, size, preset, seed, win, None if plan is None else plan.braids)
       del bed
     # London's yards, greens and houses' plots take the fields' place in its city, under any snow
-    if cinders is not None:
-      # the ground of a dock between its quay and its road: trodden cinders and earth, where no yard or street is painted over
-      inside = at_texels(cinders, win)
-      cinder = np.array(preset["london"]["plots"]["earth"], dtype=np.float32) / 255.0 * 0.85
-      for row in range(0, shape[0], 256):
-        band = slice(row, row + 256)
-        colour[band] += (cinder - colour[band]) * (inside[band] * 0.9)[..., None]
-        crops[band] *= 1.0 - inside[band]
-      del inside
     town = None
     if "london" in preset and survey is not None and houses is not None and city is not None:
       from .london import City
@@ -1871,6 +1862,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       # not the parks, which are woods, nor the roads and water, which are painted after
       inside = at_texels(paved, win)
       paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
+    if cinders is not None:
+      # the ground of a dock between its quay and its road: trodden cinders and earth, painted over the meadow, the woods and the city's ground, and under the roads and water
+      inside = at_texels(cinders, win)
+      if town is not None and getattr(town, "kept", None) is not None:
+        inside = inside * (1.0 - town.kept)  # not over the roofs and paving that the city painted
+      cinder = (np.array(preset["london"]["plots"]["earth"], dtype=np.float32) * 0.5 + np.asarray(preset.get("city", (176, 166, 146)), dtype=np.float32) * 0.5) / 255.0 * 0.9
+      for row in range(0, shape[0], 256):
+        band = slice(row, row + 256)
+        colour[band] += (cinder - colour[band]) * (inside[band] * 0.95)[..., None]
+      del inside
     if upland:
       woods_high = canopy * (1.0 - 0.7 * rock)
       if upland["leaf"]:
@@ -2267,6 +2268,8 @@ def load_inputs(args) -> Inputs:
         raise GroundError(f"{args.quay} is {quay.shape[1]} x {quay.shape[0]} pixels, and the terrain map {inp.terrain.shape[1]} x {inp.terrain.shape[0]}")
       inp.terrain[..., 0] = np.maximum(inp.terrain[..., 0], np.where(quay >= 0.75, 1.0, 0.0).astype(np.float32))
     inp.cinders = ((quay >= 0.25) & (quay < 0.75)).astype(np.float32)
+    if inp.terrain is not None:  # no wood grows on a quay or in a dock's yard
+      inp.terrain[..., 1] = np.where(quay >= 0.25, 0.0, inp.terrain[..., 1])
   if inp.terrain is not None and getattr(args, "bridges", None):
     # no road lies on the ground under a viaduct, which the deck carries: not painted, nor in the detail map
     from .bridges import BridgeError, read as read_bridges, viaduct_mask

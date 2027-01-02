@@ -43,7 +43,7 @@ def basins(klass, labels, thames, metres, radius):
   return out
 
 
-def straight(mask, epsilon=1.2, tilt=3.5):
+def straight(mask, epsilon=3.5, tilt=15.0):
   """`mask`, a body of water, as a polygon filled: its outline simplified to runs of `epsilon` pixels' tolerance, each of the runs within `tilt` degrees of level or plumb
   made so, and filled, as a boolean mask of the same shape."""
   import cv2
@@ -78,10 +78,9 @@ def straight(mask, epsilon=1.2, tilt=3.5):
 
 
 def culdesacs(roads, span, boxes, prune):
-  """The pixels of the painter's streets that are dead ends of at most `prune` pixels, in the world boxes `boxes` (x0, y0, x1, y1): the middle lines of the streets are pruned
-  of their tips, that many times, as far as a junction, and what goes is the streets' pixels within a pixel of the pruned lines and not of the kept ones."""
+  """The pixels of the painter's streets in the world boxes `boxes` (x0, y0, x1, y1) that are thin ones, of less than `prune` thousandths of a pixel's width in the opening
+  of the streets by a 3-pixel square (so that a main road, thick enough to keep it, stays): a grid of cul-de-sacs, where a quay was."""
   from scipy import ndimage
-  from skimage.morphology import skeletonize
   height, width = roads.shape
   metres = span / (width - 1)
   inside = np.zeros(roads.shape, bool)
@@ -89,21 +88,9 @@ def culdesacs(roads, span, boxes, prune):
     c0, c1 = int((x0 + span / 2) / metres), int((x1 + span / 2) / metres) + 1
     r0, r1 = int((span / 2 - y1) / metres), int((span / 2 - y0) / metres) + 1
     inside[max(r0, 0):r1, max(c0, 0):c1] = True
-  if not inside.any():
-    return np.zeros(roads.shape, bool)
-  skeleton = skeletonize(roads)
-  kept = skeleton.copy()
-  ones = np.ones((3, 3), int)
-  for _ in range(prune):
-    neighbours = ndimage.convolve(kept.astype(int), ones, mode="constant") - kept
-    tips = kept & (neighbours <= 1) & inside
-    if not tips.any():
-      break
-    kept &= ~tips
-  gone = skeleton & ~kept
-  near_gone = ndimage.binary_dilation(gone, structure=ones.astype(bool))
-  near_kept = ndimage.binary_dilation(kept, structure=ones.astype(bool))
-  return roads & near_gone & ~near_kept
+  thick = ndimage.binary_opening(roads, structure=np.ones((3, 3), bool))
+  main = ndimage.binary_dilation(thick, structure=np.ones((3, 3), bool), iterations=2)
+  return roads & inside & ~main
 
 
 def make(groups, span, config, offset, radius, quay_width):
@@ -143,7 +130,7 @@ def make(groups, span, config, offset, radius, quay_width):
   away = ndimage.distance_transform_edt(~new) * metres
   other = wet & ~basin
   strip = (away <= quay_width) & ~new & ~other
-  cinders = (distance <= offset) & (away > quay_width) & ~new & ~other & ~roads & (distance < 1e5)
+  cinders = (distance <= offset + 60.0) & (away > quay_width) & ~new & ~other & ~roads & (distance < 1e5)
   quay = np.zeros((height, width, 4), np.uint8)
   quay[..., :3] = 128
   quay[..., 3] = np.where(strip, 255, np.where(cinders, 128, 0)).astype(np.uint8)
