@@ -789,6 +789,8 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 /**
  * @brief Seats a bot in each seat that needs one, if a client slot is free for it: where a human left in the air, or,
  * where the flight took off without it, on the field, once there is a place for it there, as Flight_Fit finds it.
+ * @details Only a seat taken in the air is announced. A human who leaves while dead has no aircraft to hand over, so
+ * their seat is filled on the field, and without a message, as bots come and go without one.
  */
 static void Flight_Refill(GameInfoFlight *flight) {
 
