@@ -1071,8 +1071,9 @@ def edge_distance(density, texel: float, level: float = 0.5):
   if not within.any() or within.all():
     return np.full(density.shape, -1e4 if within.any() else 1e4, dtype=np.float32)
   # the edge lies half way between a texel within and the one beside it without
-  d, inside = par.together(lambda: distance_transform_edt(~within).astype(np.float32),
-                           lambda: distance_transform_edt(within).astype(np.float32))
+  # one after the other: each transform holds gigabytes at 8192 texels across, and two at once doubled the planner's peak
+  d = distance_transform_edt(~within).astype(np.float32)
+  inside = distance_transform_edt(within).astype(np.float32)
   d -= inside
   del inside
   d -= np.where(within, -0.5, 0.5).astype(np.float32)
@@ -1441,7 +1442,9 @@ def kept_mask(boxes, size, pixels: int):
   return out
 
 
-UNWINDOWED = ("london",)
+UNWINDOWED = ()
+# what paints no detail map, though it runs on windows: London's ground has its own fine relief
+NO_DETAIL_MAP = ("london",)
 
 
 def unwindowed(preset: dict):
@@ -1786,7 +1789,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     town = None
     if "london" in preset and survey is not None and houses is not None and city is not None:
       from .london import City
-      town = City(survey, houses, city, size, pixels, preset, seed)
+      town = City(survey, houses, city, size, pixels, preset, seed, win, measures)
       town.land(colour, crops, woods, rivers)
     # a city of gardens has them in the fields' place, under any snow
     if garden_city is not None:

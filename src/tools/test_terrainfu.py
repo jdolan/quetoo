@@ -1675,6 +1675,8 @@ class GroundTest(unittest.TestCase):
   def test_the_citys_terraces_keep_their_colours_through_the_earths_pass(self):
     from unittest import mock
     from terrainfu import london
+    mock.patch.object(london, "PlotData").start()
+    self.addCleanup(mock.patch.stopall)
     pixels, size = 32, (320.0, 320.0)
     preset = ground.season_preset(ground.PRESETS["london"], "summer")
     drawn = np.zeros((pixels * london.SUPER, pixels * london.SUPER), dtype=np.uint8)
@@ -1683,7 +1685,7 @@ class GroundTest(unittest.TestCase):
                        pixels, preset, 7)
     self.assertIsNone(town.kept)
     colour = np.zeros((pixels, pixels, 3), dtype=np.float32)
-    with mock.patch.object(london, "plots", return_value=drawn):
+    with mock.patch.object(london, "plots", return_value=drawn), mock.patch.object(london, "PlotData"):
       town.land(colour, np.ones((pixels, pixels), dtype=np.float32), np.zeros((pixels, pixels), dtype=np.float32),
                 np.zeros((pixels, pixels), dtype=np.float32))
     roof = np.array(preset["london"]["plots"]["tile"], dtype=np.float32) / 255.0
@@ -1699,6 +1701,32 @@ class GroundTest(unittest.TestCase):
     unkept = before.copy()
     ground.deepen(unkept, preset["earth"])
     self.assertLess(float(unkept[10:18, 10:18].mean()), float(inside.mean()))
+
+  def test_londons_plots_drawn_in_windows_are_the_whole_pictures(self):
+    import tempfile
+    import londonfu
+    from terrainfu import london
+    from terrainfu.window import Window
+    names = [f"{n}.obj" for n in londonfu.model_names()]
+    rng = np.random.default_rng(5)
+    far = np.array([i for i, n in enumerate(londonfu.model_names()) if n.startswith("far")])
+    near = names.index("near0.obj")
+    records = [(float(rng.uniform(-90, 90)), float(rng.uniform(-90, 90)), 0.0, int(rng.integers(0, 65536)), int(rng.choice(far)), near) for _ in range(60)]
+    records += [(0.0, 0.0, 0.0, 1000, names.index("shed.obj"), 255)]
+    with tempfile.TemporaryDirectory() as folder:
+      path = f"{folder}/list"
+      londonfu.write_list(path, names, records)
+      data = london.PlotData(path, 5)
+    size, pixels = (200.0, 200.0), 200
+    whole = london.plots(data, size, pixels)
+    self.assertGreater(int((whole > 0).sum()), 0)
+    # a tile is painted with a halo, as `tiled` does: a polygon that leaves the canvas is rasterized as it is clipped, so that the canvas's own edge rows are not the
+    # whole's, and the halo holds them
+    halo = 80
+    for rows, cols in (((0, 70), (0, 200)), ((70, 130), (30, 160)), ((100, 130), (90, 110))):
+      window = Window.around(pixels, rows, cols, halo)
+      part = london.plots(data, size, pixels, window)[rows[0] - window.r0:rows[1] - window.r0, cols[0] - window.c0:cols[1] - window.c0]
+      np.testing.assert_array_equal(part, whole[rows[0]:rows[1], cols[0]:cols[1]])
 
   def test_the_maps_presets_deepen_the_earth_by_season_and_winter_does_not(self):
     for name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
